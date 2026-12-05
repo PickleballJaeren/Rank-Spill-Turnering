@@ -1,0 +1,144 @@
+// ════════════════════════════════════════════════════════
+// skjerm-hjem.js — hjem-skjermen
+// ════════════════════════════════════════════════════════
+
+import { tilstand, megId, settMeg } from './tilstand.js';
+import { esc, ikon, initialer, datoTekst } from './felles-hjelpere.js';
+import { naviger, registrerSkjerm } from './felles-navigasjon.js';
+import { krevAdmin, erAdmin } from './felles-admin.js';
+import { velg } from './felles-meldinger.js';
+import { kampKort, standardHandlinger, boks } from './felles-visning.js';
+import { FASER, faseNavn, minNeste, kvalSpillere, spillerMap, venterGodkjenning, antallRunder } from './utregning.js';
+import { kobleHandlinger } from './felles-hjelpere.js';
+
+const el = () => document.getElementById('skjerm-hjem');
+let koblet = false;
+
+/** Hvilken skjerm «Kamper» skal gå til i hver fase. */
+export function kampSkjerm(fase) {
+  if (fase === 'nivaa') return 'nivaa';
+  if (fase === 'gruppespill') return 'gruppespill';
+  if (fase === 'sluttspill' || fase === 'ferdig') return 'sluttspill';
+  return 'kvalifisering';
+}
+
+function tegn() {
+  const rot = el();
+  if (!koblet) { kobleHandlinger(rot, handlinger); koblet = true; }
+  const d = tilstand();
+  const t = d.turnering;
+
+  const logo = `
+    <div class="hjem-logo-blokk">
+      <img src="logo.svg" alt="" class="hjem-logo" width="120" height="120">
+      <div class="hjem-tittel">Rank &amp; Play</div>
+      <div class="hjem-undertittel">Pickleball Tournament</div>
+    </div>`;
+
+  if (!d.lastet) {
+    rot.innerHTML = `<div class="scroll-omrade">${logo}<div class="laster"><div class="laster-snurr"></div>Kobler til…</div></div>`;
+    return;
+  }
+
+  if (d.feil) {
+    rot.innerHTML = `<div class="scroll-omrade">${logo}${boks(`Får ikke kontakt med databasen. ${esc(d.feil)}`, 'feil')}</div>`;
+    return;
+  }
+
+  if (!t) {
+    rot.innerHTML = `
+      <div class="scroll-omrade">
+        ${logo}
+        <div class="hjem-status-boks">
+          <div class="hjem-status-dot"></div>
+          <div><div class="hjem-status-tekst">Ingen aktiv turnering</div>
+          <div class="hjem-status-sub">Admin oppretter en ny turnering</div></div>
+        </div>
+        <button type="button" class="knapp knapp-primaer" data-h="nyTurnering">Ny turnering</button>
+        <button type="button" class="knapp knapp-omriss" data-h="gaTil" data-til="arkiv" style="margin-top:10px">Se arkivet</button>
+      </div>`;
+    return;
+  }
+
+  const meg = megId();
+  const sm = spillerMap(d);
+  const megSpiller = meg ? sm.get(meg) : null;
+  const faseIndeks = FASER.findIndex(f => f.id === t.fase);
+  const underTekst = t.fase === 'kvalifisering'
+    ? `Kvalifisering · runde ${t.aktivRunde ?? 1} av ${antallRunder(d)}`
+    : faseNavn(t.fase);
+
+  const fremdrift = `
+    <div class="fase-linje" aria-label="Fase: ${esc(faseNavn(t.fase))}">
+      ${FASER.map((f, i) => `
+        <div class="fase-steg ${i < faseIndeks ? 'ferdig' : i === faseIndeks ? 'aktiv' : ''}">
+          <div class="fase-strek"></div><span>${f.kort}</span>
+        </div>`).join('')}
+    </div>`;
+
+  const identitet = megSpiller
+    ? `<div class="identitet">
+        <div class="avatar">${esc(initialer(megSpiller.navn))}</div>
+        <div class="identitet-tekst">Du er <strong>${esc(megSpiller.navn)}</strong></div>
+        <button type="button" class="knapp-liten-omriss" data-h="velgMeg">Bytt</button>
+      </div>`
+    : `<button type="button" class="identitet identitet-tom" data-h="velgMeg">
+        <div class="avatar">?</div>
+        <div class="identitet-tekst">Hvem er du? <span class="dempet">Velg deg selv for å se dine kamper</span></div>
+      </button>`;
+
+  let neste = '';
+  if (megSpiller) {
+    const n = minNeste(d, meg);
+    if (n?.kamp) {
+      neste = `<div class="etikett">Din neste kamp</div>${kampKort(d, n.kamp, { meg, sm })}`;
+    } else if (n?.pause) {
+      neste = `<div class="etikett">Din neste kamp</div>${boks(`Du har pause i runde ${n.pause}.`, 'info')}`;
+    }
+  }
+
+  const venter = erAdmin() ? venterGodkjenning(d).length : 0;
+
+  rot.innerHTML = `
+    <div class="scroll-omrade">
+      ${logo}
+      <div class="hjem-status-boks">
+        <div class="hjem-status-dot ${t.fase !== 'ferdig' ? 'aktiv' : ''}"></div>
+        <div style="flex:1">
+          <div class="hjem-status-tekst">${esc(t.navn)}</div>
+          <div class="hjem-status-sub">${esc(underTekst)}${t.dato ? ` · ${esc(datoTekst(t.dato))}` : ''}</div>
+        </div>
+        <button type="button" class="lenke-knapp" data-h="folg">Følg live ›</button>
+      </div>
+      ${fremdrift}
+      ${identitet}
+      ${neste}
+      ${venter ? `<button type="button" class="boks boks-advarsel boks-knapp" data-h="admin">${ikon('advarsel', 18)}<span>${venter} resultat${venter > 1 ? 'er' : ''} venter godkjenning</span></button>` : ''}
+      <div class="hjem-knapp-grid">
+        <button type="button" class="hjem-nav-knapp" data-h="folg">${ikon('kamper', 24)}<span>Kamper</span></button>
+        <button type="button" class="hjem-nav-knapp" data-h="gaTil" data-til="tabell">${ikon('tabell', 24)}<span>Tabell</span></button>
+        <button type="button" class="hjem-nav-knapp" data-h="admin">${ikon('tannhjul', 24)}<span>Admin</span></button>
+        <button type="button" class="hjem-nav-knapp" data-h="gaTil" data-til="arkiv">${ikon('arkiv', 24)}<span>Arkiv</span></button>
+      </div>
+    </div>`;
+}
+
+const handlinger = {
+  ...standardHandlinger(),
+  folg: () => naviger(kampSkjerm(tilstand().turnering?.fase)),
+  nyTurnering: async () => { if (await krevAdmin('Ny turnering')) naviger('ny-turnering'); },
+  velgMeg: async () => {
+    const d = tilstand();
+    const liste = [...kvalSpillere(d), ...d.spillere.filter(s => s.utenfra)]
+      .sort((a, b) => a.navn.localeCompare(b.navn, 'nb'));
+    const id = await velg({
+      tittel: 'Hvem er du?',
+      tekst: 'Valget huskes på denne telefonen.',
+      valg: [...liste.map(s => ({ tekst: s.navn, verdi: s.id })), ...(megId() ? [{ tekst: 'Ikke valgt', verdi: '__ingen' }] : [])],
+    });
+    if (id === '__ingen') settMeg(null);
+    else if (id) settMeg(id);
+  },
+};
+
+registrerSkjerm('hjem', { tegn, meny: 'hjem' });

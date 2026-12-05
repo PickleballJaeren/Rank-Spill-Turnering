@@ -1,0 +1,91 @@
+// ════════════════════════════════════════════════════════
+// regel-kampformat.js — kampformater og gyldige resultater
+//
+// Et format er enten
+//   { type: 'til', til: 11, maks: 15 }  først til 11, vinn med 2, maks 15
+//   { type: 'sum', sum: 11 }             fast poengsum (oddetall), f.eks. 7–4
+// ════════════════════════════════════════════════════════
+
+export const TIL_11 = Object.freeze({ type: 'til', til: 11, maks: 15 });
+export const TIL_15 = Object.freeze({ type: 'til', til: 15, maks: 18 });
+
+/** Gyldige verdier for fast poengsum (bare oddetall). */
+export const SUM_VALG = [7, 9, 11, 13, 15, 21];
+
+export function sumFormat(sum) {
+  return { type: 'sum', sum: Number(sum) };
+}
+
+export function erSumFormat(f) {
+  return f?.type === 'sum';
+}
+
+/** Kort tekst til knapper og overskrifter. */
+export function formatTekst(f) {
+  if (!f) return '';
+  if (f.type === 'sum') return `${f.sum} poeng totalt`;
+  return `Til ${f.til} · vinn med 2 · maks ${f.maks}`;
+}
+
+/** Lengre tekst til hjelpelinjer. */
+export function formatHjelp(f) {
+  if (!f) return '';
+  if (f.type === 'sum') return `Spill til ${f.sum} poeng totalt · f.eks. ${Math.ceil(f.sum / 2) + 1}–${Math.floor(f.sum / 2) - 1}`;
+  return `Spill til ${f.til} · vinn med 2 · maks ${f.maks}`;
+}
+
+/** Høyeste tall poengvelgeren skal vise. */
+export function hoyestePoeng(f) {
+  return f?.type === 'sum' ? f.sum : f?.maks ?? 15;
+}
+
+/** Ved fast poengsum: det andre lagets poeng. */
+export function autoPoeng(f, poeng) {
+  if (f?.type !== 'sum' || poeng === null || poeng === undefined) return null;
+  const rest = f.sum - Number(poeng);
+  return rest >= 0 ? rest : null;
+}
+
+/** Sjekker om et format er gyldig satt opp. */
+export function erGyldigFormat(f) {
+  if (!f) return false;
+  if (f.type === 'sum') return Number.isInteger(f.sum) && f.sum >= 5 && f.sum % 2 === 1;
+  if (f.type === 'til') return Number.isInteger(f.til) && Number.isInteger(f.maks) && f.maks >= f.til + 2;
+  return false;
+}
+
+/**
+ * Sjekker et resultat mot formatet.
+ * Returnerer { ok: true } eller { ok: false, feil: 'forklaring' }.
+ */
+export function validerResultat(f, a, b) {
+  const p1 = Number(a), p2 = Number(b);
+  if (a === null || b === null || a === undefined || b === undefined || a === '' || b === '') {
+    return { ok: false, feil: 'Fyll inn poeng for begge lag.' };
+  }
+  if (!Number.isInteger(p1) || !Number.isInteger(p2) || p1 < 0 || p2 < 0) {
+    return { ok: false, feil: 'Poeng må være hele tall.' };
+  }
+  if (p1 === p2) return { ok: false, feil: 'Kampen kan ikke ende uavgjort.' };
+
+  if (f?.type === 'sum') {
+    if (p1 + p2 !== f.sum) return { ok: false, feil: `Poengene må bli ${f.sum} til sammen (nå ${p1 + p2}).` };
+    return { ok: true };
+  }
+
+  const { til, maks } = f ?? TIL_11;
+  const v = Math.max(p1, p2), t = Math.min(p1, p2);
+  if (v < til) return { ok: false, feil: `Vinneren må ha minst ${til} poeng.` };
+  if (v > maks) return { ok: false, feil: `Maks ${maks} poeng.` };
+  if (v === til) {
+    if (t > til - 2) return { ok: false, feil: `Ved ${til} poeng må vinneren lede med 2 – det blir ${til + 1}–${til - 1} eller mer.` };
+    return { ok: true };
+  }
+  if (v < maks) {
+    if (t !== v - 2) return { ok: false, feil: `Over ${til} poeng vinnes kampen med nøyaktig 2 (f.eks. ${v}–${v - 2}).` };
+    return { ok: true };
+  }
+  // v === maks: ved likt én poeng under taket vinner neste poeng
+  if (t !== maks - 1 && t !== maks - 2) return { ok: false, feil: `Ved ${maks} poeng må taperen ha ${maks - 2} eller ${maks - 1}.` };
+  return { ok: true };
+}

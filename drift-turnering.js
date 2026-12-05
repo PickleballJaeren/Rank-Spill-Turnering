@@ -1,0 +1,221 @@
+// ════════════════════════════════════════════════════════
+// drift-turnering.js — admin-handlinger som flytter turneringen videre
+// Kobler reglene (regel-*.js) til databasen (data-*.js).
+// Skjermene kaller disse funksjonene; ingen HTML her.
+// ════════════════════════════════════════════════════════
+
+import { lagProgram, runderFraKamper } from './regel-kvalifisering.js';
+import { delINivaa } from './regel-nivaa.js';
+import { lagUtkast, fordelGrupper } from './regel-lag.js';
+import { alleMotAlle } from './regel-gruppespill.js';
+import { oppsett, modusValg } from './regel-sluttspill.js';
+import { oppdaterTurnering, turneringOp, nySpillerOp } from './data-turneringer.js';
+import { erstattKamper, opprettKamper } from './data-kamper.js';
+import { settStatus, nySpillerRef } from './data-spillere.js';
+import { lagreLagOgKamper } from './data-lag.js';
+import {
+  kvalKamper, kvalSpillere, kvalResultat, rundeStatus, gruppeData, sluttData, lagMap, spillerMap, parTekst,
+} from './utregning.js';
+
+// ── Kvalifisering ──
+
+/** Kan neste runde starte? → { kan, tvinge, tekst } */
+export function nesteRundeStatus(d) {
+  const t = d.turnering;
+  const aktiv = t.aktivRunde ?? 1;
+  const runder = t.innstillinger?.runder ?? 5;
+  if (aktiv >= runder) return { kan: false, siste: true };
+  const st = rundeStatus(d, aktiv);
+  const mangler = st.kamper.length - st.innsendt;
+  return { kan: mangler === 0, tvinge: mangler > 0, mangler, neste: aktiv + 1 };
+}
+
+export function startNesteRunde(d) {
+  const t = d.turnering;
+  return oppdaterTurnering(t.id, { aktivRunde: (t.aktivRunde ?? 1) + 1 });
+}
+
+/** Lager nytt kampoppsett for rundene etter den aktive. */
+async function nyttProgram(d, aktiveIds, ekstra = []) {
+  const t = d.turnering;
+  const aktiv = t.aktivRunde ?? 1;
+  const runder = t.innstillinger.runder;
+  const kval = kvalKamper(d);
+  const slett = kval.filter(k => k.runde > aktiv).map(k => k.id);
+  if (aktiv >= runder) {
+    await erstattKamper(t.id, [], [], ekstra);
+    return;
+  }
+  const historikk = runderFraKamper(kval.filter(k => k.runde <= aktiv), kvalSpillere(d).map(s => s.id));
+  const nye = lagProgram({ spillere: aktiveIds, baner: t.innstillinger.baner, fraRunde: aktiv + 1, tilRunde: runder, historikk });
+  const kamper = nye.flatMap(r => r.kamper.map(k => ({ fase: 'kval', runde: r.runde, bane: k.bane, lag1: k.lag1, lag2: k.lag2 })));
+  await erstattKamper(t.id, slett, kamper, ekstra);
+}
+
+/** En spiller går tidlig: beholder resultatene, tas ut av resten. */
+export async function trekkSpiller(d, spillerId) {
+  const t = d.turnering;
+  await settStatus(t.id, spillerId, 'trukket');
+  const aktive = kvalSpillere(d).filter(s => s.status !== 'trukket' && s.id !== spillerId).map(s => s.id);
+  await nyttProgram(d, aktive, [turneringOp(t.id, { snitt: true })]);
+}
+
+/** Angre at en spiller er trukket (bare før neste runde er satt opp på nytt). */
+export async function gjeninnsettSpiller(d, spillerId) {
+  const t = d.turnering;
+  await settStatus(t.id, spillerId, 'aktiv');
+  const aktive = kvalSpillere(d).filter(s => s.status !== 'trukket' || s.id === spillerId).map(s => s.id);
+  await nyttProgram(d, aktive);
+}
+
+/** Sen ankomst: legges inn i rundene som gjenstår. */
+export async function leggTilSpiller(d, navn) {
+  const t = d.turnering;
+  const ref = nySpillerRef(t.id);
+  const aktive = [...kvalSpillere(d).filter(s => s.status !== 'trukket').map(s => s.id), ref.id];
+  const rekkefolge = Math.max(0, ...kvalSpillere(d).map(s => s.rekkefolge ?? 0)) + 1;
+  await nyttProgram(d, aktive, [
+    nySpillerOp(ref, { navn, status: 'aktiv', utenfra: false, rekkefolge }),
+    turneringOp(t.id, { snitt: true }),
+  ]);
+}
+
+/** Kamper som hindrer at kvalifiseringen kan avsluttes. */
+export function kvalHindringer(d) {
+  const t = d.turnering;
+  const trukket = new Set(kvalSpillere(d).filter(s => s.status === 'trukket').map(s => s.id));
+  const aktiv = t.aktivRunde ?? 1;
+  const runder = t.innstillinger?.runder ?? 5;
+  const uferdige = kvalKamper(d).filter(k => k.status !== 'godkjent' && ![...k.lag1, ...k.lag2].some(id => trukket.has(id)));
+  const { uavklart } = kvalResultat(d);
+  return { ikkeSisteRunde: aktiv < runder, uferdige, uavklart };
+}
+
+/** Avslutter kvalifiseringen og lager forslag til nivåer og lag. */
+export async function avsluttKvalifisering(d) {
+  const t = d.turnering;
+  const { rader } = kvalResultat(d);
+  const rekkefolge = rader.filter(r => r.status !== 'trukket').map(r => r.id);
+  const utkast = lagForslag(d, rekkefolge, t.metoder ?? { 1: 'seedet', 2: 'seedet' }, t.innstillinger.nivaa1);
+  await oppdaterTurnering(t.id, {
+    fase: 'nivaa',
+    rekkefolge,
+    lagForslag: utkast,
+    lagUtkast: utkast,
+    metoder: t.metoder ?? { 1: 'seedet', 2: 'seedet' },
+  });
+}
+
+// ── Nivåinndeling ──
+
+/** Lager et nytt lagforslag fra rangeringen. */
+export function lagForslag(d, rekkefolge, metoder, nivaa1) {
+  const t = d.turnering;
+  const u = t.innstillinger?.utenfra;
+  const deling = delINivaa({ rekkefolge, nivaa1, utenfraNivaa: u?.nivaa ?? null });
+  return lagUtkast({ deling, metoder, utenfra: u?.spillere ? u : null });
+}
+
+/** Nytt forslag for ett nivå med de gitte spillerne (sortert etter plass). */
+export function lagForslagForNivaa(d, nivaa, ids, metode) {
+  const u = d.turnering.innstillinger?.utenfra;
+  const utenfra = u?.spillere && u.nivaa === nivaa ? u : null;
+  const plass = plassMap(d);
+  const deling = nivaa === 1
+    ? delINivaa({ rekkefolge: ids, nivaa1: ids.length + (utenfra ? 2 : 0), utenfraNivaa: utenfra ? 1 : null })
+    : { n1: { A: [], B: [] }, n2: ids };
+  deling.plass = plass;
+  return lagUtkast({ deling, metoder: { 1: metode, 2: metode }, utenfra })[nivaa];
+}
+
+/** Plassering fra kvalifiseringen (id → plass). */
+export function plassMap(d) {
+  return new Map((d.turnering?.rekkefolge ?? []).map((id, i) => [id, i + 1]));
+}
+
+/** Gruppene slik de blir med dagens utkast. → { 1: Map(kode → gruppe), 2: … } */
+export function grupperForUtkast(d, utkast) {
+  const plass = plassMap(d);
+  return { 1: fordelGrupper(utkast[1] ?? [], plass), 2: fordelGrupper(utkast[2] ?? [], plass) };
+}
+
+/** Lagrer lagene, fordeler i grupper og lager gruppespillkampene. */
+export async function bekreftLag(d) {
+  const t = d.turnering;
+  const utkast = t.lagUtkast;
+  const grupper = grupperForUtkast(d, utkast);
+  const lag = [1, 2].flatMap(n => (utkast[n] ?? []).map(l => ({
+    nivaa: n, pulje: l.pulje ?? null, kode: l.kode, spillere: l.spillere,
+    gruppe: grupper[n].get(l.kode), utenfra: !!l.utenfra,
+  })));
+  await lagreLagOgKamper(t.id, lag, idPerNivaa => {
+    const kamper = [];
+    for (const n of [1, 2]) for (const g of [1, 2]) {
+      const koder = lag.filter(l => l.nivaa === n && l.gruppe === g).map(l => l.kode).sort();
+      for (const k of alleMotAlle(koder.map(kode => idPerNivaa[n].get(kode)))) {
+        kamper.push({ fase: 'gruppe', nivaa: n, gruppe: g, runde: k.runde, lag1Id: k.lag1Id, lag2Id: k.lag2Id });
+      }
+    }
+    return kamper;
+  }, [turneringOp(t.id, { fase: 'gruppespill' })]);
+}
+
+// ── Gruppespill og sluttspill ──
+
+/** Kan sluttspillet i et nivå starte? */
+export function sluttspillKlar(d, nivaa) {
+  const g = gruppeData(d, nivaa);
+  return { ferdig: g.ferdig, uavklart: g.uavklart, antallLag: g.antallLag, valg: modusValg(g.antallLag), startet: !!d.turnering?.sluttspill?.[nivaa] };
+}
+
+export async function startSluttspill(d, nivaa, modus) {
+  const t = d.turnering;
+  const g = gruppeData(d, nivaa);
+  const opps = oppsett(g.antallLag, modus);
+  const kamper = opps.kamper.map((k, i) => ({ fase: 'slutt', nivaa, kode: k.kode, rekkefolge: i }));
+  const sluttspill = { ...(t.sluttspill ?? {}), [nivaa]: { modus } };
+  const begge = sluttspill[1] && sluttspill[2];
+  await opprettKamper(t.id, kamper, [turneringOp(t.id, { sluttspill, ...(begge ? { fase: 'sluttspill' } : {}) })]);
+}
+
+/** Bytter sluttspillformat (bare før noen kamp er registrert). */
+export async function byttSluttspillModus(d, nivaa, modus) {
+  const t = d.turnering;
+  const gamle = d.kamper.filter(k => k.fase === 'slutt' && k.nivaa === nivaa);
+  if (gamle.some(k => k.status !== 'planlagt')) throw new Error('Sluttspillet har allerede resultater.');
+  const g = gruppeData(d, nivaa);
+  const opps = oppsett(g.antallLag, modus);
+  const kamper = opps.kamper.map((k, i) => ({ fase: 'slutt', nivaa, kode: k.kode, rekkefolge: i }));
+  await erstattKamper(t.id, gamle.map(k => k.id), kamper, [turneringOp(t.id, { [`sluttspill.${nivaa}`]: { modus } })]);
+}
+
+/** Er begge sluttspillene ferdige? */
+export function turneringFerdig(d) {
+  return [1, 2].every(n => sluttData(d, n)?.rangering);
+}
+
+/** Avslutter turneringen og lagrer resultatet for arkivet. */
+export async function avsluttTurnering(d) {
+  const t = d.turnering;
+  const lm = lagMap(d), sm = spillerMap(d);
+  const resultat = {};
+  for (const n of [1, 2]) {
+    const s = sluttData(d, n);
+    resultat[n] = (s?.rangering ?? []).flatMap(r => r.lagIds.map(id => ({ plass: r.plass, navn: parTekst(d, lm.get(id)?.spillere ?? [], sm) })));
+  }
+  await oppdaterTurnering(t.id, { fase: 'ferdig', resultat });
+}
+
+// ── Felles ──
+
+/** Trekker lodd for alle som står helt likt. */
+export function trekkLodd(d, grupperAvIds) {
+  const t = d.turnering;
+  const endring = {};
+  for (const gruppe of grupperAvIds) for (const id of gruppe) endring[`lodd.${id}`] = Math.random();
+  return oppdaterTurnering(t.id, endring);
+}
+
+export function endreFormat(d, felt, format) {
+  return oppdaterTurnering(d.turnering.id, { [`innstillinger.${felt}`]: format });
+}

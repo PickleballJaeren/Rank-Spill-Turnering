@@ -1,0 +1,163 @@
+// ════════════════════════════════════════════════════════
+// skjerm-registrer.js — registrere resultat for én kamp
+// Spillere sender inn (venter godkjenning). Admin godkjenner direkte.
+// ════════════════════════════════════════════════════════
+
+import { tilstand, megId } from './tilstand.js';
+import { esc, kobleHandlinger, ikon } from './felles-hjelpere.js';
+import { registrerSkjerm, tilbake } from './felles-navigasjon.js';
+import { toast, visFeil } from './felles-meldinger.js';
+import { erAdmin, krevAdmin } from './felles-admin.js';
+import { topp, standardHandlinger, tom, boks } from './felles-visning.js';
+import { poengvelgerHtml, velgTall } from './felles-poengvelger.js';
+import { validerResultat, formatHjelp } from './regel-kampformat.js';
+import { sendForslag, godkjenn } from './data-kamper.js';
+import { kampSpillere, kampSted, kampFormat, parTekst, spillerMap } from './utregning.js';
+
+const el = () => document.getElementById('skjerm-registrer');
+let koblet = false;
+let kampId = null;
+let valgt = { p1: null, p2: null, aktiv: 1 };
+let overskriv = false;
+let lagrer = false;
+
+function finnKamp() {
+  return tilstand().kamper.find(k => k.id === kampId) ?? null;
+}
+
+/** Ulike innsendte resultater (siste først). */
+function ulikeForslag(k) {
+  const sett = new Map();
+  for (const f of [...(k.forslag ?? [])].reverse()) {
+    const n = `${f.p1}-${f.p2}`;
+    if (!sett.has(n)) sett.set(n, { ...f, antall: 0 });
+    sett.get(n).antall++;
+  }
+  return [...sett.values()];
+}
+
+function tegn(params = {}) {
+  const rot = el();
+  if (!koblet) { kobleHandlinger(rot, handlinger); koblet = true; }
+  if (params.kampId && params.kampId !== kampId) {
+    kampId = params.kampId;
+    overskriv = false;
+    const k = finnKamp();
+    const fra = k?.resultat ?? k?.forslag?.[k.forslag.length - 1] ?? null;
+    valgt = { p1: fra?.p1 ?? null, p2: fra?.p2 ?? null, aktiv: 1 };
+  }
+  const d = tilstand();
+  const k = finnKamp();
+  if (!k) {
+    rot.innerHTML = `${topp({ tittel: 'Kamp', venstre: 'tilbake' })}<div class="scroll-omrade">${tom('Fant ikke kampen')}</div>`;
+    return;
+  }
+  const t = d.turnering;
+  const sm = spillerMap(d);
+  const [l1, l2] = kampSpillere(d, k);
+  const navn = [parTekst(d, l1, sm), parTekst(d, l2, sm)];
+  const format = kampFormat(d, k);
+  const admin = erAdmin();
+  const tittel = k.fase === 'kval' ? `Bane ${k.bane}` : kampSted(d, k).split(' · ').pop();
+  const under = k.fase === 'kval' ? `Runde ${k.runde} · Kvalifisering` : kampSted(d, k).split(' · ')[0];
+  const hode = topp({ tittel: esc(tittel), under: esc(under), venstre: 'tilbake' });
+
+  if (!l1.length || !l2.length) {
+    rot.innerHTML = `${hode}<div class="scroll-omrade">${tom('Lagene er ikke klare ennå', 'Kampen kan registreres når de tidligere kampene er ferdige.')}</div>`;
+    return;
+  }
+  if (k.fase === 'kval' && (k.runde > (t.aktivRunde ?? 1)) && !admin) {
+    rot.innerHTML = `${hode}<div class="scroll-omrade">${tom(`Runde ${k.runde} har ikke startet`, 'Resultatet kan registreres når admin starter runden.')}</div>`;
+    return;
+  }
+
+  const godkjent = k.status === 'godkjent';
+  if (godkjent && !overskriv) {
+    const r = k.resultat;
+    rot.innerHTML = `${hode}
+      <div class="scroll-omrade">
+        ${boks('Resultatet er godkjent.', 'ok')}
+        <div class="kamp-kort"><div class="kamp-kropp">
+          <div class="lag-linje"><span class="${r.p1 > r.p2 ? 'vinner' : ''}">${esc(navn[0])}</span><span class="score gronn">${r.p1}</span></div>
+          <div class="lag-linje"><span class="${r.p2 > r.p1 ? 'vinner' : ''}">${esc(navn[1])}</span><span class="score gronn">${r.p2}</span></div>
+        </div></div>
+        <button type="button" class="knapp knapp-omriss" data-h="overskriv">${ikon('blyant', 18)} Rett resultatet (admin)</button>
+      </div>`;
+    return;
+  }
+
+  const forslag = ulikeForslag(k);
+  const forslagHtml = admin && forslag.length ? `
+    <div class="etikett">Innsendt</div>
+    <div class="stabel">
+      ${forslag.map(f => `
+        <div class="forslag-rad">
+          <span class="score-mono">${f.p1} – ${f.p2}</span>
+          <span class="dempet">${esc(f.av)}${f.antall > 1 ? ` (+${f.antall - 1})` : ''}</span>
+          <button type="button" class="knapp-liten-gronn" data-h="godkjennForslag" data-p1="${f.p1}" data-p2="${f.p2}">Godkjenn</button>
+        </div>`).join('')}
+    </div>
+    ${forslag.length > 1 ? boks('Spillerne har sendt inn ulike resultater. Velg det riktige, eller skriv inn selv under.', 'advarsel') : ''}` : '';
+
+  const sjekk = validerResultat(format, valgt.p1, valgt.p2);
+  const klar = valgt.p1 !== null && valgt.p2 !== null;
+  const knappTekst = admin ? `Godkjenn ${klar ? `${valgt.p1} – ${valgt.p2}` : ''}` : `Send inn ${klar ? `${valgt.p1} – ${valgt.p2}` : ''}`;
+
+  rot.innerHTML = `${hode}
+    <div class="scroll-omrade">
+      <div class="poeng-tips">${esc(formatHjelp(format))}</div>
+      ${forslagHtml}
+      ${poengvelgerHtml({ format, valgt, navn })}
+      ${klar && !sjekk.ok ? `<div class="feil-boks vis">${esc(sjekk.feil)}</div>` : ''}
+      ${!admin ? boks('Resultatet sendes til admin. Det teller i tabellen når det er godkjent.', 'advarsel') : ''}
+      <button type="button" class="knapp knapp-gronn" data-h="send" ${!klar || !sjekk.ok || lagrer ? 'disabled' : ''}>${lagrer ? 'Lagrer…' : knappTekst}</button>
+      <button type="button" class="knapp knapp-omriss" data-h="tilbake" style="margin-top:10px">← Tilbake</button>
+    </div>`;
+}
+
+async function lagre(p1, p2) {
+  const d = tilstand();
+  const k = finnKamp();
+  if (!k || lagrer) return;
+  const sjekk = validerResultat(kampFormat(d, k), p1, p2);
+  if (!sjekk.ok) return toast(sjekk.feil, 'advarsel');
+  lagrer = true; tegn();
+  try {
+    if (erAdmin()) {
+      await godkjenn(d.turnering.id, k.id, { p1, p2 });
+      toast(`Godkjent ${p1} – ${p2}`);
+    } else {
+      const meg = megId();
+      const av = meg ? (d.spillere.find(s => s.id === meg)?.navn ?? 'Ukjent') : 'Ukjent';
+      await sendForslag(d.turnering.id, k.id, { p1, p2, av });
+      toast('Sendt til godkjenning');
+    }
+    lagrer = false;
+    kampId = null;
+    tilbake();
+  } catch (e) {
+    lagrer = false;
+    tegn();
+    visFeil(e, 'Kunne ikke lagre');
+  }
+}
+
+const handlinger = {
+  ...standardHandlinger(),
+  pvBoks: e => { valgt = { ...valgt, aktiv: Number(e.dataset.nr) }; tegn(); },
+  pvTall: e => {
+    const k = finnKamp();
+    valgt = velgTall(kampFormat(tilstand(), k), valgt, Number(e.dataset.v));
+    tegn();
+  },
+  send: () => lagre(valgt.p1, valgt.p2),
+  godkjennForslag: e => lagre(Number(e.dataset.p1), Number(e.dataset.p2)),
+  overskriv: async () => {
+    if (!(await krevAdmin('Rett resultat'))) return;
+    overskriv = true;
+    tegn();
+  },
+  tilbake: () => { kampId = null; tilbake(); },
+};
+
+registrerSkjerm('registrer', { tegn, live: false, meny: 'kamper' });

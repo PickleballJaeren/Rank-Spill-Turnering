@@ -1,0 +1,94 @@
+/* ════════════════════════════════════════════════════════
+   stil-base.css — farger, skrifter og grunnoppsett
+   Samme uttrykk som Americano-appen.
+   ════════════════════════════════════════════════════════ */
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --navy: #050f1f; --navy2: #0b1a30; --navy3: #0f2040; --dyp: #060e1c;
+  --blue: #1a3d7c; --accent: #2563eb; --accent2: #3b82f6;
+  --green: #16a34a; --green2: #22c55e; --yellow: #eab308;
+  --red: #dc2626; --red2: #ef4444; --orange: #ea580c; --orange2: #fb923c; --lilla: #c084fc;
+  --white: #f1f5f9; --muted: #64748b; --muted2: #94a3b8;
+  --border: rgba(255,255,255,.07); --border2: rgba(255,255,255,.13);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-top: env(safe-area-inset-top, 0px);
+  --skrift: 'DM Sans', system-ui, sans-serif;
+  --tittel: 'Bebas Neue', 'DM Sans', sans-serif;
+  --mono: 'DM Mono', ui-monospace, monospace;
+}
+
+html, body {
+  min-height: 100%;
+  background: var(--navy);
+  color: var(--white);
+  font-family: var(--skrift);
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+
+button, input, textarea, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+:focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }
+
+/* ── Skjermer ── */
+.screen { display: none; min-height: 100vh; flex-direction: column; animation: inn .25s ease both; }
+.screen.active { display: flex; }
+@keyframes inn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* ── Toppfelt ── */
+.app-header {
+  background: linear-gradient(180deg, var(--navy2) 0%, rgba(5,15,31,.85) 100%);
+  padding: calc(14px + var(--safe-top)) 16px 12px;
+  display: flex; align-items: center; gap: 12px;
+  border-bottom: 1px solid var(--border);
+  position: sticky; top: 0; z-index: 100;
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+}
+.app-logo {
+  width: 42px; height: 42px; background: var(--accent); border: none; border-radius: 10px;
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  font-family: var(--tittel); font-size: 21px; letter-spacing: 1px; color: #fff;
+  box-shadow: 0 4px 16px rgba(37,99,235,.4);
+}
+.topp-tekst { min-width: 0; }
+.app-name { font-family: var(--tittel); font-weight: 400; font-size: 26px; letter-spacing: 2px; line-height: 1; display: flex; align-items: center; gap: 8px; }
+.app-sub { font-size: 14px; color: var(--muted2); letter-spacing: 1.5px; text-transform: uppercase; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.header-right { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+.tilbake-btn { background: none; border: none; color: var(--muted2); font-size: 28px; line-height: 1; width: 44px; height: 44px; display: flex; align-items: center; flex-shrink: 0; }
+
+/* ── Innhold ── */
+.scroll-omrade {
+  flex: 1; width: 100%; max-width: 480px; margin: 0 auto;
+  padding: 16px 16px calc(110px + var(--safe-bottom));
+}
+
+/* ── Bunnmeny ── */
+.bunn-nav {
+  position: fixed; bottom: 0; left: 0; right: 0; z-index: 200;
+  background: var(--navy2); border-top: 1px solid var(--border2);
+  display: flex; padding-bottom: var(--safe-bottom);
+}
+.nav-knapp {
+  flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px;
+  padding: 10px 4px 8px; min-height: 56px; border: none; background: none; color: var(--muted2);
+  font-size: 12px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; transition: color .15s;
+}
+.nav-knapp svg { width: 21px; height: 21px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.nav-knapp.aktiv { color: var(--yellow); }
+.nav-knapp.aktiv svg { filter: drop-shadow(0 0 5px rgba(234,179,8,.5)); }
+
+/* ── Tekst ── */
+.dempet { color: var(--muted2); }
+.sentrert { text-align: center; }
+.hjelp { font-size: 14px; color: var(--muted2); line-height: 1.5; }
+.hjelp.sentrert { margin-top: 8px; }
+.gronn { color: var(--green2); }
+.bla { color: var(--accent2); }
+.sterk { font-weight: 700; }
+
+::-webkit-scrollbar { width: 3px; }
+::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 4px; }

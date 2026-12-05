@@ -1,0 +1,85 @@
+/* ════════════════════════════════════════════════════════
+   stil-skjermer.css — det som er spesielt for enkeltskjermer
+   ════════════════════════════════════════════════════════ */
+
+/* ── Hjem ── */
+.hjem-logo-blokk { text-align: center; padding: 18px 0 20px; }
+.hjem-logo { width: 120px; height: 120px; display: block; margin: 0 auto 6px; }
+.hjem-tittel { font-family: var(--tittel); font-size: 44px; letter-spacing: 3px; line-height: 1; }
+.hjem-undertittel { font-size: 15px; color: var(--muted2); letter-spacing: 2px; text-transform: uppercase; margin-top: 6px; }
+.hjem-status-boks { display: flex; align-items: center; gap: 12px; background: var(--navy2); border: 1px solid var(--border2); border-radius: 14px; padding: 14px 16px; margin-bottom: 14px; }
+.hjem-status-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted2); flex-shrink: 0; }
+.hjem-status-dot.aktiv { background: var(--green2); box-shadow: 0 0 8px rgba(34,197,94,.6); animation: puls 1.5s ease-in-out infinite; }
+@keyframes puls { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+.hjem-status-tekst { font-size: 16px; font-weight: 600; }
+.hjem-status-sub { font-size: 14px; color: var(--muted2); margin-top: 2px; }
+.fase-linje { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 4px; margin-bottom: 14px; }
+.fase-steg { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 11px; color: var(--muted2); text-transform: uppercase; letter-spacing: .5px; }
+.fase-strek { width: 100%; height: 4px; border-radius: 2px; background: var(--border2); }
+.fase-steg.ferdig .fase-strek { background: var(--green2); }
+.fase-steg.aktiv { color: var(--yellow); font-weight: 700; }
+.fase-steg.aktiv .fase-strek { background: var(--yellow); box-shadow: 0 0 8px rgba(234,179,8,.5); }
+.identitet { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: rgba(37,99,235,.1); border: 1px solid rgba(37,99,235,.25); border-radius: 14px; padding: 10px 14px; margin-bottom: 4px; color: var(--white); min-height: 56px; }
+.identitet-tom { border-style: dashed; }
+.identitet-tekst { flex: 1; font-size: 16px; }
+.identitet-tekst .dempet { display: block; font-size: 13px; }
+.avatar { width: 36px; height: 36px; border-radius: 10px; background: var(--blue); display: flex; align-items: center; justify-content: center; font-family: var(--tittel); font-size: 18px; flex-shrink: 0; }
+.hjem-knapp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+.hjem-nav-knapp { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 18px 10px; border-radius: 14px; border: 1px solid var(--border2); background: var(--navy2); color: var(--white); font-size: 15px; font-weight: 600; }
+.hjem-nav-knapp svg { color: var(--accent2); }
+
+/* ── Kvalifisering ── */
+.runde-indikator { display: flex; align-items: center; gap: 8px; padding: 9px 14px; background: rgba(37,99,235,.1); border: 1px solid rgba(37,99,235,.2); border-radius: 10px; margin-bottom: 12px; font-size: 15px; color: var(--accent2); font-weight: 500; }
+.runde-indikator.dempet-ind { background: rgba(148,163,184,.06); border-color: var(--border2); color: var(--muted2); }
+.runde-prikk-live { width: 8px; height: 8px; border-radius: 50%; background: var(--green2); box-shadow: 0 0 8px rgba(34,197,94,.6); animation: puls 1.5s ease-in-out infinite; flex-shrink: 0; }
+.runde-chips { display: grid; gap: 6px; margin-bottom: 12px; }
+.runde-chip { height: 44px; border-radius: 10px; border: 1px solid var(--border2); background: transparent; color: var(--muted2); font-family: var(--tittel); font-size: 22px; }
+.runde-chip.ferdig { border-color: rgba(34,197,94,.35); background: rgba(34,197,94,.1); color: var(--green2); }
+.runde-chip.igang { border-color: rgba(37,99,235,.35); color: var(--accent2); }
+.runde-chip.valgt { border: 2px solid var(--yellow); background: rgba(234,179,8,.08); color: var(--yellow); box-shadow: 0 0 16px rgba(234,179,8,.15); }
+.venteliste-boks { background: rgba(234,88,12,.08); border: 1px solid rgba(234,88,12,.25); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
+.venteliste-tittel { font-size: 13px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--orange2); font-weight: 700; margin-bottom: 8px; }
+.pause-rutenett { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 4px 12px; font-size: 15px; }
+.pause-rutenett .meg { color: var(--accent2); font-weight: 700; }
+
+/* ── Nivåinndeling ── */
+.nivaa-kort.n1 { border-color: rgba(34,197,94,.3); }
+.nivaa-kort.n2 { border-color: rgba(234,88,12,.35); }
+.nivaa-hode, .gruppe-hode { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.gruppe-hode { padding: 12px 14px 8px; }
+.nivaa-tittel, .gruppe-tittel { font-family: var(--tittel); font-weight: 400; font-size: 24px; letter-spacing: 1.5px; }
+.nivaa-tittel.n1 { color: var(--green2); }
+.nivaa-tittel.n2 { color: var(--orange2); }
+.gruppe-tittel.g1 { color: var(--accent2); }
+.gruppe-tittel.g2 { color: var(--orange2); }
+.gruppe-kort .tabell { border-radius: 0; border-left: none; border-right: none; margin: 0; }
+.lag-rad-n { display: flex; align-items: center; gap: 6px; min-height: 42px; padding: 3px 8px; background: var(--dyp); border: 1px solid var(--border); border-radius: 10px; }
+.lag-rad-n .kode { width: 22px; flex-shrink: 0; }
+.lag-spillere { display: flex; align-items: center; gap: 2px; flex: 1; min-width: 0; flex-wrap: wrap; }
+.og { color: var(--muted2); font-size: 13px; padding: 0 2px; }
+.sp-chip { border: none; background: transparent; padding: 6px 5px; border-radius: 6px; font-size: 14px; white-space: nowrap; min-height: 34px; display: inline-flex; align-items: center; color: var(--white); }
+.sp-chip.flyttet { background: rgba(234,179,8,.18); }
+.sp-chip.valgt { background: rgba(37,99,235,.28); outline: 2px solid var(--accent2); }
+.sp-chip.meg { text-decoration: underline; text-decoration-color: var(--accent2); text-underline-offset: 3px; }
+.sp-chip.tom { color: var(--red2); font-style: italic; }
+.sp-plass { color: var(--muted2); font-size: 12px; margin-left: 2px; }
+.sigma { font-family: var(--mono); font-size: 12px; color: var(--muted2); flex-shrink: 0; }
+.gr-merke { font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 20px; flex-shrink: 0; }
+.gr-merke.g1 { background: rgba(37,99,235,.18); color: var(--accent2); }
+.gr-merke.g2 { background: rgba(234,88,12,.18); color: var(--orange2); }
+.boks .gr-merke { margin-top: 2px; }
+.valgt-banner { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: rgba(37,99,235,.14); border: 1px solid var(--accent2); border-radius: 10px; margin-bottom: 12px; font-size: 15px; }
+.valgt-banner span { flex: 1; }
+
+/* ── Arkiv ── */
+.arkiv-kort { margin-bottom: 0; }
+.arkiv-kort.apen { border-color: var(--accent2); }
+.arkiv-kort.pagar { border-color: rgba(34,197,94,.35); }
+.arkiv-hode { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 14px 16px; background: none; border: none; color: var(--white); min-height: 60px; }
+.arkiv-hode svg { color: var(--muted2); flex-shrink: 0; }
+.arkiv-venstre { flex: 1; min-width: 0; }
+.arkiv-kort-tittel { display: block; font-family: var(--tittel); font-size: 23px; letter-spacing: 1px; line-height: 1.1; }
+.arkiv-kort-tittel.gull { color: var(--yellow); }
+.arkiv-kort-dato { display: block; font-size: 14px; color: var(--muted2); margin-top: 2px; }
+.under-etikett.n1 { color: var(--green2); }
+.under-etikett.n2 { color: var(--orange2); }

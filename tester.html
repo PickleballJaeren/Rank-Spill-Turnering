@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rank &amp; Play – tester</title>
+<style>
+  body { margin: 0; padding: 20px; background: #050f1f; color: #f1f5f9; font: 15px/1.6 ui-monospace, monospace; }
+  h1 { font: 600 20px system-ui, sans-serif; margin: 0 0 4px; }
+  p { color: #94a3b8; margin: 0 0 16px; font-family: system-ui, sans-serif; }
+  .ok { color: #22c55e; } .feil { color: #ef4444; }
+</style>
+</head>
+<body>
+<h1>Tester for turneringsreglene</h1>
+<p>Sjekker kampformat, kampoppsett, rangering, nivåer, lag og sluttspill. Ingen data i databasen endres.</p>
+<div id="ut"></div>
+<script type="module">
+  import { kjorTester } from './regel-tester.js';
+  const ut = document.getElementById('ut');
+  kjorTester((tekst, ok) => {
+    const linje = document.createElement('div');
+    linje.className = ok ? 'ok' : 'feil';
+    linje.textContent = tekst;
+    ut.appendChild(linje);
+  });
+</script>
+</body>
+</html>

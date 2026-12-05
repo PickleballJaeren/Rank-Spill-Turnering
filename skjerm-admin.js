@@ -1,0 +1,257 @@
+// ════════════════════════════════════════════════════════
+// skjerm-admin.js — godkjenning og admin-handlinger
+// ════════════════════════════════════════════════════════
+
+import { tilstand } from './tilstand.js';
+import { esc, ikon, kobleHandlinger } from './felles-hjelpere.js';
+import { naviger, registrerSkjerm, tilbake } from './felles-navigasjon.js';
+import { toast, visFeil, bekreft, velg, apneArk } from './felles-meldinger.js';
+import { erAdmin, krevAdmin, loggUtAdmin } from './felles-admin.js';
+import { topp, standardHandlinger, kampKort, tom, boks } from './felles-visning.js';
+import { TIL_11, TIL_15, formatTekst } from './regel-kampformat.js';
+import { modusTekst } from './regel-sluttspill.js';
+import { godkjenn } from './data-kamper.js';
+import {
+  venterGodkjenning, kvalSpillere, kvalResultat, spillerMap, faseNavn, kampSted, antallRunder, gruppeData,
+} from './utregning.js';
+import {
+  nesteRundeStatus, startNesteRunde, trekkSpiller, gjeninnsettSpiller, leggTilSpiller, kvalHindringer,
+  avsluttKvalifisering, sluttspillKlar, startSluttspill, turneringFerdig, avsluttTurnering, trekkLodd, endreFormat,
+} from './drift-turnering.js';
+
+const el = () => document.getElementById('skjerm-admin');
+let koblet = false;
+let opptatt = false;
+
+const meny = (h, ikonNavn, tittel, under, { klasse = '', data = '', av = false } = {}) => `
+  <button type="button" class="meny-rad ${klasse}" data-h="${h}" ${data} ${av || opptatt ? 'disabled' : ''}>
+    ${ikon(ikonNavn, 20)}
+    <span><strong>${tittel}</strong>${under ? `<span class="meny-under">${under}</span>` : ''}</span>
+  </button>`;
+
+/** Ulike innsendte resultater for en kamp. */
+function ulike(k) {
+  const m = new Map();
+  for (const f of [...(k.forslag ?? [])].reverse()) {
+    const n = `${f.p1}-${f.p2}`;
+    if (!m.has(n)) m.set(n, f);
+  }
+  return [...m.values()];
+}
+
+function godkjenningHtml(d) {
+  const venter = venterGodkjenning(d).sort((a, b) => (a.runde ?? 0) - (b.runde ?? 0));
+  if (!venter.length) return boks('Ingen resultater venter godkjenning.', 'ok');
+  return venter.map(k => {
+    const f = ulike(k);
+    const konflikt = f.length > 1;
+    return `
+      <div class="godkjenn-kort ${konflikt ? 'konflikt' : ''}">
+        ${kampKort(d, k, { klikk: false, tittel: kampSted(d, k) })}
+        ${konflikt ? `<div class="hjelp" style="padding:0 14px">Ulike resultater er sendt inn – velg det riktige:</div>` : ''}
+        <div class="godkjenn-knapper">
+          ${f.map(x => `<button type="button" class="knapp-liten-gronn" data-h="godkjenn" data-id="${k.id}" data-p1="${x.p1}" data-p2="${x.p2}">
+            Godkjenn ${x.p1}–${x.p2}${konflikt ? ` <span class="dempet-hvit">(${esc(x.av)})</span>` : ''}</button>`).join('')}
+          <button type="button" class="knapp-liten-omriss" data-h="apneKamp" data-id="${k.id}">Overskriv</button>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function kvalHandlinger(d) {
+  const st = nesteRundeStatus(d);
+  const h = kvalHindringer(d);
+  const { uavklart } = kvalResultat(d);
+  let html = '';
+  if (!st.siste) {
+    html += st.kan
+      ? meny('nesteRunde', 'neste', `Start runde ${st.neste}`, 'Alle baner har sendt inn resultat')
+      : meny('nesteRunde', 'neste', `Start runde ${st.neste}`, `${st.mangler} bane${st.mangler > 1 ? 'r' : ''} mangler resultat – du kan starte likevel`);
+  }
+  // Loddtrekning gir bare mening når alle kampene er spilt
+  if (uavklart.length && !h.ikkeSisteRunde && !h.uferdige.length) html += meny('loddKval', 'lodd', 'Trekk lodd', `${uavklart.length} gruppe${uavklart.length > 1 ? 'r' : ''} står helt likt`, { klasse: 'gul' });
+  const kanAvslutte = !h.ikkeSisteRunde && !h.uferdige.length && !h.uavklart.length;
+  const grunn = h.ikkeSisteRunde ? `Runde ${antallRunder(d)} må være startet`
+    : h.uferdige.length ? `${h.uferdige.length} kamp${h.uferdige.length > 1 ? 'er' : ''} er ikke godkjent`
+    : h.uavklart.length ? 'Trekk lodd først' : 'Nivåinndeling og sammensetting av lag';
+  html += meny('avsluttKval', 'personer', 'Avslutt kvalifisering', grunn, { klasse: 'lilla', av: !kanAvslutte });
+  html += meny('trekk', 'logUt', 'Spiller må gå', 'Beholder resultatene, tas ut av resten');
+  html += meny('leggTil', 'pluss', 'Sen ankomst', 'Legges inn i rundene som gjenstår');
+  return html;
+}
+
+function gruppeHandlinger(d) {
+  let html = '';
+  for (const n of [1, 2]) {
+    const s = sluttspillKlar(d, n);
+    if (s.startet) continue;
+    if (s.uavklart.length) html += meny('loddGruppe', 'lodd', `Trekk lodd – nivå ${n}`, 'Lag står helt likt i gruppen', { klasse: 'gul', data: `data-n="${n}"` });
+    html += meny('startSlutt', 'neste', `Start sluttspill – nivå ${n}`,
+      !s.ferdig ? 'Venter på at gruppespillet blir ferdig' : s.uavklart.length ? 'Trekk lodd først' : `${s.antallLag} lag · velg format`,
+      { data: `data-n="${n}"`, av: !s.ferdig || s.uavklart.length > 0 });
+  }
+  return html;
+}
+
+function tegn() {
+  const rot = el();
+  if (!koblet) { kobleHandlinger(rot, handlinger); koblet = true; }
+  if (!erAdmin()) {
+    rot.innerHTML = `${topp({ tittel: 'Admin', venstre: 'tilbake' })}<div class="scroll-omrade">${tom('Krever PIN')}<button type="button" class="knapp knapp-primaer" data-h="admin">Skriv inn PIN</button></div>`;
+    return;
+  }
+  const d = tilstand();
+  const t = d.turnering;
+  const hode = topp({ tittel: 'Admin <span class="admin-merke">PIN OK</span>', under: t ? esc(faseNavn(t.fase)) : 'Ingen aktiv turnering', venstre: 'tilbake' });
+
+  let turnering = '';
+  if (!t) {
+    turnering = meny('nyTurnering', 'pluss', 'Ny turnering', 'Spillere, baner og kampformat');
+  } else {
+    if (t.fase === 'kvalifisering') turnering = kvalHandlinger(d);
+    if (t.fase === 'nivaa') turnering = meny('gaTil', 'personer', 'Sett sammen lag', 'Nivåer, bytter og grupper', { klasse: 'lilla', data: 'data-til="nivaa"' });
+    if (t.fase === 'gruppespill' || t.fase === 'sluttspill') turnering = gruppeHandlinger(d);
+    if (t.fase === 'sluttspill' || t.fase === 'gruppespill') {
+      if (turneringFerdig(d)) turnering += meny('avsluttTurnering', 'hake', 'Avslutt turneringen', 'Resultatet lagres i arkivet', { klasse: 'gronn' });
+    }
+    if (t.fase === 'ferdig') turnering = meny('nyTurnering', 'pluss', 'Ny turnering', 'Denne turneringen er ferdig');
+    if (t.fase !== 'ferdig') turnering += meny('format', 'klokke', 'Kampformat', `Gruppespill: ${formatTekst(t.innstillinger?.gruppeFormat)} · Sluttspill: ${formatTekst(t.innstillinger?.sluttFormat)}`);
+  }
+
+  rot.innerHTML = `${hode}
+    <div class="scroll-omrade">
+      ${t ? `<div class="etikett">Venter godkjenning · ${venterGodkjenning(d).length}</div>${godkjenningHtml(d)}` : ''}
+      <div class="etikett" style="margin-top:6px">Turnering</div>
+      <div class="stabel">${turnering}</div>
+      <div class="etikett" style="margin-top:6px">Enhet</div>
+      ${meny('loggUt', 'logUt', 'Logg ut av admin', 'PIN kreves neste gang')}
+    </div>`;
+}
+
+/** Kjører en handling med «opptatt»-sperre og feilmelding. */
+async function kjor(hva, f) {
+  if (opptatt) return;
+  opptatt = true; tegn();
+  try { await f(); }
+  catch (e) { visFeil(e, hva); }
+  finally { opptatt = false; tegn(); }
+}
+
+const handlinger = {
+  ...standardHandlinger(),
+  admin: async () => { if (await krevAdmin()) tegn(); },
+  nyTurnering: () => naviger('ny-turnering'),
+  loggUt: () => { loggUtAdmin(); toast('Logget ut av admin'); tilbake(); },
+  godkjenn: e => kjor('Kunne ikke godkjenne', async () => {
+    await godkjenn(tilstand().turnering.id, e.dataset.id, { p1: Number(e.dataset.p1), p2: Number(e.dataset.p2) });
+    toast(`Godkjent ${e.dataset.p1}–${e.dataset.p2}`);
+  }),
+  nesteRunde: async () => {
+    const d = tilstand();
+    const st = nesteRundeStatus(d);
+    if (!st.kan) {
+      const ok = await bekreft({ tittel: `Start runde ${st.neste}?`, tekst: `${st.mangler} bane${st.mangler > 1 ? 'r' : ''} har ikke sendt inn resultat. Kampene kan registreres i etterkant.`, ok: 'Start likevel' });
+      if (!ok) return;
+    }
+    kjor('Kunne ikke starte runden', async () => { await startNesteRunde(d); toast(`Runde ${st.neste} er startet`); });
+  },
+  loddKval: () => kjor('Loddtrekning feilet', async () => {
+    const d = tilstand();
+    await trekkLodd(d, kvalResultat(d).uavklart);
+    toast('Lodd er trukket');
+  }),
+  loddGruppe: e => kjor('Loddtrekning feilet', async () => {
+    const d = tilstand();
+    await trekkLodd(d, gruppeData(d, Number(e.dataset.n)).uavklart);
+    toast('Lodd er trukket');
+  }),
+  avsluttKval: async () => {
+    const ok = await bekreft({ tittel: 'Avslutte kvalifiseringen?', tekst: 'Tabellen låses, og du går videre til nivåinndeling og sammensetting av lag.', ok: 'Avslutt' });
+    if (!ok) return;
+    kjor('Kunne ikke avslutte', async () => { await avsluttKvalifisering(tilstand()); naviger('nivaa'); });
+  },
+  trekk: async () => {
+    const d = tilstand();
+    const sp = kvalSpillere(d).sort((a, b) => a.navn.localeCompare(b.navn, 'nb'));
+    const id = await velg({
+      tittel: 'Hvem må gå?',
+      tekst: 'Resultatene beholdes og rangeres på snitt per kamp. Rundene som gjenstår settes opp på nytt.',
+      valg: sp.map(s => ({ tekst: s.navn, under: s.status === 'trukket' ? 'Trukket – trykk for å sette inn igjen' : '', verdi: s.id })),
+    });
+    if (!id) return;
+    const s = spillerMap(d).get(id);
+    if (s.status === 'trukket') {
+      kjor('Kunne ikke sette inn igjen', async () => { await gjeninnsettSpiller(d, id); toast(`${s.navn} er med igjen`); });
+    } else {
+      const ok = await bekreft({ tittel: `Trekke ${esc(s.navn)}?`, tekst: 'Rundene som ikke har startet settes opp på nytt uten denne spilleren.', ok: 'Trekk', fare: true });
+      if (ok) kjor('Kunne ikke trekke spilleren', async () => { await trekkSpiller(d, id); toast(`${s.navn} er trukket`); });
+    }
+  },
+  leggTil: () => {
+    const ark = apneArk({
+      innhold: `
+        <h2 class="modal-tittel">Sen ankomst</h2>
+        <div class="modal-tekst">Spilleren legges inn i rundene som ikke har startet. Rangeringen bruker snitt per kamp.</div>
+        <input class="tekstfelt" id="ny-spiller-navn" placeholder="Fullt navn" autocomplete="off">
+        <div class="modal-knapper" style="margin-top:16px">
+          <button type="button" class="knapp knapp-omriss" data-h="lukk">Avbryt</button>
+          <button type="button" class="knapp knapp-gronn" data-h="ok">Legg til</button>
+        </div>`,
+      handlinger: {
+        ok: () => {
+          const navn = ark.el.querySelector('#ny-spiller-navn').value.trim().replace(/\s+/g, ' ');
+          if (!navn) return toast('Skriv inn et navn', 'advarsel');
+          ark.lukk();
+          kjor('Kunne ikke legge til', async () => { await leggTilSpiller(tilstand(), navn); toast(`${navn} er lagt til`); });
+        },
+      },
+    });
+    setTimeout(() => ark.el.querySelector('#ny-spiller-navn')?.focus(), 50);
+  },
+  startSlutt: async e => {
+    const n = Number(e.dataset.n);
+    const d = tilstand();
+    const s = sluttspillKlar(d, n);
+    let modus = s.valg[0];
+    if (s.valg.length > 1) {
+      modus = await velg({
+        tittel: `Sluttspill – nivå ${n}`,
+        tekst: `${s.antallLag} lag. Velg format:`,
+        valg: s.valg.map(m => ({ tekst: modusTekst(m, s.antallLag), under: m === 'kryss' ? 'Kvartfinaler, semifinaler og finaler' : 'Plasseringskamper på tvers av gruppene', verdi: m })),
+      });
+      if (!modus) return;
+    }
+    if (!modus) return toast('Sluttspill støttes for 6–8 lag.', 'advarsel');
+    kjor('Kunne ikke starte sluttspillet', async () => { await startSluttspill(d, n, modus); naviger('sluttspill', { nivaa: n }); });
+  },
+  avsluttTurnering: async () => {
+    const ok = await bekreft({ tittel: 'Avslutte turneringen?', tekst: 'Resultatet lagres i arkivet.', ok: 'Avslutt' });
+    if (ok) kjor('Kunne ikke avslutte', async () => { await avsluttTurnering(tilstand()); toast('Turneringen er avsluttet'); naviger('arkiv'); });
+  },
+  format: () => {
+    const d = tilstand();
+    const i = d.turnering.innstillinger;
+    const knapper = (felt, aktiv) => [TIL_11, TIL_15].map(f => `
+      <button type="button" class="vk ${aktiv?.til === f.til ? 'aktiv' : ''}" data-h="settFormat" data-felt="${felt}" data-til="${f.til}">Til ${f.til} · maks ${f.maks}</button>`).join('');
+    const ark = apneArk({
+      innhold: `
+        <h2 class="modal-tittel">Kampformat</h2>
+        <div class="modal-tekst">Gjelder kamper som ikke er spilt ennå, på begge nivåer.</div>
+        <div class="config-etikett">Gruppespill</div><div class="velger-rad">${knapper('gruppeFormat', i.gruppeFormat)}</div>
+        <div class="config-etikett" style="margin-top:14px">Sluttspill</div><div class="velger-rad">${knapper('sluttFormat', i.sluttFormat)}</div>
+        <button type="button" class="knapp knapp-omriss" data-h="lukk" style="margin-top:18px">Lukk</button>`,
+      handlinger: {
+        settFormat: async b => {
+          const f = Number(b.dataset.til) === 15 ? TIL_15 : TIL_11;
+          try {
+            await endreFormat(tilstand(), b.dataset.felt, { ...f });
+            toast(`${b.dataset.felt === 'gruppeFormat' ? 'Gruppespill' : 'Sluttspill'}: ${formatTekst(f)}`);
+            ark.lukk();
+          } catch (e) { visFeil(e, 'Kunne ikke endre format'); }
+        },
+      },
+    });
+  },
+};
+
+registrerSkjerm('admin', { tegn, meny: 'kamper' });
