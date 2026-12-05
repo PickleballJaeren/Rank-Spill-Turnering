@@ -83,3 +83,15 @@
 .arkiv-kort-dato { display: block; font-size: 14px; color: var(--muted2); margin-top: 2px; }
 .under-etikett.n1 { color: var(--green2); }
 .under-etikett.n2 { color: var(--orange2); }
+
+/* ── Grupper i kvalifiseringen ── */
+.kval-gruppe { background: var(--navy2); border: 1px solid var(--border); border-radius: 14px; padding: 10px 12px; margin-bottom: 8px; }
+.kval-gruppe.for-liten { border-color: rgba(220,38,38,.5); }
+.kval-gruppe-hode { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; font-size: 15px; }
+.kval-gruppe-spillere { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.kval-gruppe-spillere .sp-chip { background: var(--navy3); border: 1px solid var(--border2); padding: 6px 10px; }
+.gruppe-oversikt-rad { display: flex; gap: 10px; font-size: 14px; line-height: 1.5; padding: 4px 0; border-bottom: 1px solid var(--border); }
+.gruppe-oversikt-rad:last-child { border-bottom: none; }
+.gruppe-nr { flex-shrink: 0; width: 72px; color: var(--muted2); font-weight: 600; }
+.gruppe-oversikt-rad .meg { color: var(--accent2); font-weight: 700; }
+.trukket-navn { text-decoration: line-through; opacity: .6; }

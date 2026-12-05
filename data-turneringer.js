@@ -56,11 +56,12 @@ export function nySpillerOp(ref, data) {
  * Oppretter en turnering med spillere og hele kampoppsettet i én operasjon.
  *   data:         feltene for turneringen
  *   spillerNavn:  ['Kari Lunde', …]
+ *   kvalGrupper:  gruppe (1, 2, …) for hver spiller i samme rekkefølge, eller null
  *   utenfraNavn:  ['Eirik Sand', 'Marte Lie'] eller null
  *   lagProgram:   funksjon (spillerIds) → runder (fra regel-kvalifisering)
  * → id for den nye turneringen
  */
-export async function opprettTurnering({ data, spillerNavn, utenfraNavn, lagProgram }) {
+export async function opprettTurnering({ data, spillerNavn, kvalGrupper = null, utenfraNavn, lagProgram }) {
   const tRef = doc(turneringerRef());
   const spillerRefs = spillerNavn.map(() => doc(collection(tRef, SAMLING.SPILLERE)));
   const utenfraRefs = (utenfraNavn ?? []).map(() => doc(collection(tRef, SAMLING.SPILLERE)));
@@ -81,13 +82,13 @@ export async function opprettTurnering({ data, spillerNavn, utenfraNavn, lagProg
     lodd: {},
     opprettet: serverTimestamp(),
   }));
-  spillerNavn.forEach((navn, i) => ops.push(b => b.set(spillerRefs[i], { navn, status: 'aktiv', utenfra: false, rekkefolge: i })));
+  spillerNavn.forEach((navn, i) => ops.push(b => b.set(spillerRefs[i], { navn, status: 'aktiv', utenfra: false, rekkefolge: i, kvalGruppe: kvalGrupper?.[i] ?? null })));
   (utenfraNavn ?? []).forEach((navn, i) => ops.push(b => b.set(utenfraRefs[i], { navn, status: 'aktiv', utenfra: true, rekkefolge: 1000 + i })));
   for (const r of runder) {
     for (const k of r.kamper) {
       const kRef = doc(collection(tRef, SAMLING.KAMPER));
       ops.push(b => b.set(kRef, {
-        fase: 'kval', runde: r.runde, bane: k.bane, lag1: k.lag1, lag2: k.lag2,
+        fase: 'kval', runde: r.runde, bane: k.bane, kvalGruppe: k.gruppe ?? null, lag1: k.lag1, lag2: k.lag2,
         status: 'planlagt', resultat: null, forslag: [],
       }));
     }

@@ -12,7 +12,7 @@
 // ════════════════════════════════════════════════════════
 
 import { SPILLERE_PER_BANE } from './config.js';
-import { lagRng, stokk } from './regel-tilfeldig.js';
+import { lagRng, stokk, nyttFro } from './regel-tilfeldig.js';
 
 /** Hvor mange som spiller i hver runde. */
 export function spillerePerRunde(antall, baner) {
@@ -154,4 +154,98 @@ export function runderFraKamper(kamper, alleSpillere = []) {
     const spilte = new Set(ks.flatMap(k => [...k.lag1, ...k.lag2]));
     return { runde, kamper: ks, pause: alleSpillere.filter(s => !spilte.has(s)) };
   });
+}
+
+// ════════════════════════════════════════════════════════
+// Kvalifisering i grupper: én gruppe per bane.
+// Med 5 spillere i gruppen og 5 runder spiller alle med alle
+// de andre én gang, og har én pause hver.
+// ════════════════════════════════════════════════════════
+
+/**
+ * Fordeler spillere i like store grupper (i rekkefølgen de står).
+ * 30 spillere / 6 grupper → 5, 5, 5, 5, 5, 5
+ * 28 spillere / 6 grupper → 5, 5, 5, 5, 4, 4
+ */
+export function fordelIGrupper(ids, antallGrupper) {
+  const n = Math.max(1, antallGrupper);
+  const grunn = Math.floor(ids.length / n);
+  const ekstra = ids.length % n;
+  const grupper = [];
+  let i = 0;
+  for (let g = 0; g < n; g++) {
+    const str = grunn + (g < ekstra ? 1 : 0);
+    grupper.push(ids.slice(i, i + str));
+    i += str;
+  }
+  return grupper;
+}
+
+/** Kamper per spiller når hver gruppe spiller på sin egen bane. */
+export function kamperPerSpillerGrupper(storrelser, runder) {
+  let min = Infinity, maks = 0, likt = true;
+  for (const n of storrelser) {
+    if (n < 4) { min = 0; likt = false; continue; }
+    const k = kamperPerSpiller(n, 1, runder);
+    min = Math.min(min, k.min);
+    maks = Math.max(maks, k.maks);
+    if (!k.likt) likt = false;
+  }
+  if (min === Infinity) min = 0;
+  if (min !== maks) likt = false;
+  return { min, maks, likt };
+}
+
+/** Poeng for et oppsett i én gruppe (lavere er bedre). */
+function gruppePoeng(runder, historikk) {
+  const alle = [...historikk, ...runder];
+  const makkere = new Map(), mot = new Map();
+  const pluss = (m, k) => m.set(k, (m.get(k) ?? 0) + 1);
+  for (const r of alle) for (const k of r.kamper) {
+    pluss(makkere, parNokkel(k.lag1[0], k.lag1[1]));
+    pluss(makkere, parNokkel(k.lag2[0], k.lag2[1]));
+    for (const a of k.lag1) for (const b of k.lag2) pluss(mot, parNokkel(a, b));
+  }
+  let p = 0;
+  for (const v of makkere.values()) p += (v - 1) * 1000;
+  for (const v of mot.values()) p += v * v;
+  return p;
+}
+
+/**
+ * Kampoppsett når kvalifiseringen spilles i grupper.
+ *   grupper:   [[ids], [ids], …] — gruppe 1 spiller på bane 1 osv.
+ *   historikk: runder som allerede er spilt (alle grupper)
+ * → runder i samme form som lagProgram
+ */
+export function lagGruppeProgram({ grupper, fraRunde = 1, tilRunde, historikk = [], fro, forsok = 150 }) {
+  const startFro = fro ?? nyttFro();
+  const perGruppe = grupper.map((ids, g) => {
+    if (ids.length < 4) return [];
+    const sett = new Set(ids);
+    const hist = historikk.map(r => ({
+      runde: r.runde,
+      kamper: r.kamper.filter(k => [...k.lag1, ...k.lag2].every(id => sett.has(id))),
+      pause: (r.pause ?? []).filter(id => sett.has(id)),
+    }));
+    let best = null, bestP = Infinity;
+    for (let i = 0; i < forsok; i++) {
+      const forslag = lagProgram({ spillere: ids, baner: 1, fraRunde, tilRunde, historikk: hist, fro: startFro + g * 100003 + i, forsok: 40 });
+      const p = gruppePoeng(forslag, hist);
+      if (p < bestP) { bestP = p; best = forslag; }
+    }
+    return best ?? [];
+  });
+  const runder = [];
+  for (let nr = fraRunde; nr <= tilRunde; nr++) {
+    const kamper = [], pause = [];
+    perGruppe.forEach((rs, g) => {
+      const r = rs.find(x => x.runde === nr);
+      if (!r) { pause.push(...grupper[g]); return; }
+      for (const k of r.kamper) kamper.push({ bane: g + 1, gruppe: g + 1, lag1: k.lag1, lag2: k.lag2 });
+      pause.push(...r.pause);
+    });
+    runder.push({ runde: nr, kamper, pause });
+  }
+  return runder;
 }

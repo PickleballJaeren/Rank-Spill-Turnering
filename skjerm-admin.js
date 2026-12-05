@@ -12,7 +12,7 @@ import { TIL_11, TIL_15, formatTekst } from './regel-kampformat.js';
 import { modusTekst } from './regel-sluttspill.js';
 import { godkjenn } from './data-kamper.js';
 import {
-  venterGodkjenning, kvalSpillere, kvalResultat, spillerMap, faseNavn, kampSted, antallRunder, gruppeData,
+  venterGodkjenning, kvalSpillere, kvalResultat, spillerMap, faseNavn, kampSted, antallRunder, gruppeData, kvalGrupper,
 } from './utregning.js';
 import {
   nesteRundeStatus, startNesteRunde, trekkSpiller, gjeninnsettSpiller, leggTilSpiller, kvalHindringer,
@@ -202,7 +202,19 @@ const handlinger = {
           const navn = ark.el.querySelector('#ny-spiller-navn').value.trim().replace(/\s+/g, ' ');
           if (!navn) return toast('Skriv inn et navn', 'advarsel');
           ark.lukk();
-          kjor('Kunne ikke legge til', async () => { await leggTilSpiller(tilstand(), navn); toast(`${navn} er lagt til`); });
+          (async () => {
+            const d = tilstand();
+            let gruppe = null;
+            const grupper = kvalGrupper(d);
+            if (grupper.length) {
+              gruppe = await velg({
+                tittel: `Hvilken gruppe skal ${esc(navn)} i?`,
+                valg: grupper.map(g => ({ tekst: `Gruppe ${g.gruppe} · Bane ${g.gruppe}`, under: `${g.spillere.filter(s => s.status !== 'trukket').length} spillere`, verdi: g.gruppe })),
+              });
+              if (!gruppe) return;
+            }
+            kjor('Kunne ikke legge til', async () => { await leggTilSpiller(tilstand(), navn, gruppe); toast(`${navn} er lagt til`); });
+          })();
         },
       },
     });

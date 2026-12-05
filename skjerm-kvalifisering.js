@@ -7,7 +7,7 @@ import { esc, kobleHandlinger } from './felles-hjelpere.js';
 import { registrerSkjerm } from './felles-navigasjon.js';
 import { topp, adminKnapp, kampKort, standardHandlinger, tom, boks } from './felles-visning.js';
 import { formatHjelp } from './regel-kampformat.js';
-import { kvalSpillere, antallRunder, rundeStatus, spillerMap, navn } from './utregning.js';
+import { kvalSpillere, antallRunder, rundeStatus, spillerMap, navn, kvalGrupper } from './utregning.js';
 
 const el = () => document.getElementById('skjerm-kvalifisering');
 let koblet = false;
@@ -57,7 +57,7 @@ function tegn(params = {}) {
 
   const kort = status.kamper.map(k => {
     const kanApnes = r <= aktiv && !ferdigKval;
-    return kampKort(d, k, { meg, sm, tittel: `Bane ${k.bane}`, klikk: kanApnes });
+    return kampKort(d, k, { meg, sm, tittel: k.kvalGruppe ? `Gruppe ${k.kvalGruppe} · Bane ${k.bane}` : `Bane ${k.bane}`, klikk: kanApnes });
   }).join('');
 
   rot.innerHTML = `
@@ -74,7 +74,23 @@ function tegn(params = {}) {
       ${r > aktiv && !ferdigKval ? boks('Du kan se oppsettet nå. Resultater registreres når runden starter.', 'info') : ''}
       <div class="etikett">Baner</div>
       <div class="kort-liste">${kort || tom('Ingen kamper i denne runden')}</div>
+      ${gruppeOversikt(d, meg, sm)}
     </div>`;
+}
+
+/** Hvem som er i hvilken gruppe (når det spilles i grupper). */
+function gruppeOversikt(d, meg, sm) {
+  const grupper = kvalGrupper(d);
+  if (!grupper.length) return '';
+  return `
+    <div class="etikett">Gruppene</div>
+    <div class="kort"><div class="kort-innhold stabel-tett">
+      ${grupper.map(g => `
+        <div class="gruppe-oversikt-rad">
+          <span class="gruppe-nr">Gruppe ${g.gruppe}</span>
+          <span>${g.spillere.map(s => `<span class="${s.id === meg ? 'meg' : ''} ${s.status === 'trukket' ? 'trukket-navn' : ''}">${esc(navn(d, s.id, sm))}</span>`).join(', ')}</span>
+        </div>`).join('')}
+    </div></div>`;
 }
 
 const handlinger = {

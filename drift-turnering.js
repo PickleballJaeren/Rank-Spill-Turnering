@@ -4,7 +4,7 @@
 // Skjermene kaller disse funksjonene; ingen HTML her.
 // ════════════════════════════════════════════════════════
 
-import { lagProgram, runderFraKamper } from './regel-kvalifisering.js';
+import { lagProgram, lagGruppeProgram, runderFraKamper } from './regel-kvalifisering.js';
 import { delINivaa } from './regel-nivaa.js';
 import { lagUtkast, fordelGrupper } from './regel-lag.js';
 import { alleMotAlle } from './regel-gruppespill.js';
@@ -35,49 +35,74 @@ export function startNesteRunde(d) {
   return oppdaterTurnering(t.id, { aktivRunde: (t.aktivRunde ?? 1) + 1 });
 }
 
-/** Lager nytt kampoppsett for rundene etter den aktive. */
-async function nyttProgram(d, aktiveIds, ekstra = []) {
+/** Kvalifiseres det i grupper (én per bane)? */
+function iGrupper(d) {
+  return !!d.turnering?.innstillinger?.kvalGrupper;
+}
+
+/**
+ * Lager nytt kampoppsett for rundene etter den aktive.
+ *   gruppe: bare denne kvalifiseringsgruppen (når det spilles i grupper)
+ */
+async function nyttProgram(d, aktiveIds, ekstra = [], gruppe = null) {
   const t = d.turnering;
   const aktiv = t.aktivRunde ?? 1;
   const runder = t.innstillinger.runder;
-  const kval = kvalKamper(d);
+  const iGruppen = k => gruppe === null || (k.kvalGruppe ?? k.bane) === gruppe;
+  const kval = kvalKamper(d).filter(iGruppen);
   const slett = kval.filter(k => k.runde > aktiv).map(k => k.id);
   if (aktiv >= runder) {
     await erstattKamper(t.id, [], [], ekstra);
     return;
   }
   const historikk = runderFraKamper(kval.filter(k => k.runde <= aktiv), kvalSpillere(d).map(s => s.id));
-  const nye = lagProgram({ spillere: aktiveIds, baner: t.innstillinger.baner, fraRunde: aktiv + 1, tilRunde: runder, historikk });
-  const kamper = nye.flatMap(r => r.kamper.map(k => ({ fase: 'kval', runde: r.runde, bane: k.bane, lag1: k.lag1, lag2: k.lag2 })));
+  let kamper;
+  if (gruppe !== null) {
+    const grupper = Array.from({ length: t.innstillinger.kvalGrupper }, (_, i) => (i + 1 === gruppe ? aktiveIds : []));
+    const nye = lagGruppeProgram({ grupper, fraRunde: aktiv + 1, tilRunde: runder, historikk });
+    kamper = nye.flatMap(r => r.kamper.map(k => ({ fase: 'kval', runde: r.runde, bane: k.bane, kvalGruppe: k.gruppe, lag1: k.lag1, lag2: k.lag2 })));
+  } else {
+    const nye = lagProgram({ spillere: aktiveIds, baner: t.innstillinger.baner, fraRunde: aktiv + 1, tilRunde: runder, historikk });
+    kamper = nye.flatMap(r => r.kamper.map(k => ({ fase: 'kval', runde: r.runde, bane: k.bane, lag1: k.lag1, lag2: k.lag2 })));
+  }
   await erstattKamper(t.id, slett, kamper, ekstra);
+}
+
+/** Aktive spillere (i én gruppe, eller alle). */
+function aktiveIGruppe(d, gruppe, { utenId = null, medId = null } = {}) {
+  return kvalSpillere(d)
+    .filter(s => (s.status !== 'trukket' || s.id === medId) && s.id !== utenId)
+    .filter(s => gruppe === null || s.kvalGruppe === gruppe)
+    .map(s => s.id);
 }
 
 /** En spiller går tidlig: beholder resultatene, tas ut av resten. */
 export async function trekkSpiller(d, spillerId) {
   const t = d.turnering;
+  const gruppe = iGrupper(d) ? (spillerMap(d).get(spillerId)?.kvalGruppe ?? null) : null;
   await settStatus(t.id, spillerId, 'trukket');
-  const aktive = kvalSpillere(d).filter(s => s.status !== 'trukket' && s.id !== spillerId).map(s => s.id);
-  await nyttProgram(d, aktive, [turneringOp(t.id, { snitt: true })]);
+  await nyttProgram(d, aktiveIGruppe(d, gruppe, { utenId: spillerId }), [turneringOp(t.id, { snitt: true })], gruppe);
 }
 
-/** Angre at en spiller er trukket (bare før neste runde er satt opp på nytt). */
+/** Angre at en spiller er trukket. */
 export async function gjeninnsettSpiller(d, spillerId) {
   const t = d.turnering;
+  const gruppe = iGrupper(d) ? (spillerMap(d).get(spillerId)?.kvalGruppe ?? null) : null;
   await settStatus(t.id, spillerId, 'aktiv');
-  const aktive = kvalSpillere(d).filter(s => s.status !== 'trukket' || s.id === spillerId).map(s => s.id);
-  await nyttProgram(d, aktive);
+  await nyttProgram(d, aktiveIGruppe(d, gruppe, { medId: spillerId }), [], gruppe);
 }
 
-/** Sen ankomst: legges inn i rundene som gjenstår. */
-export async function leggTilSpiller(d, navn) {
+/** Sen ankomst: legges inn i rundene som gjenstår (i valgt gruppe). */
+export async function leggTilSpiller(d, navn, gruppe = null) {
   const t = d.turnering;
+  const g = iGrupper(d) ? gruppe : null;
   const ref = nySpillerRef(t.id);
-  const aktive = [...kvalSpillere(d).filter(s => s.status !== 'trukket').map(s => s.id), ref.id];
+  const aktive = [...aktiveIGruppe(d, g), ref.id];
   const rekkefolge = Math.max(0, ...kvalSpillere(d).map(s => s.rekkefolge ?? 0)) + 1;
   await nyttProgram(d, aktive, [
-    nySpillerOp(ref, { navn, status: 'aktiv', utenfra: false, rekkefolge }),
+    nySpillerOp(ref, { navn, status: 'aktiv', utenfra: false, rekkefolge, kvalGruppe: g }),
     turneringOp(t.id, { snitt: true }),
-  ]);
+  ], g);
 }
 
 /** Kamper som hindrer at kvalifiseringen kan avsluttes. */

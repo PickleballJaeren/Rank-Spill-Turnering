@@ -8,7 +8,7 @@ import { kortNavn } from './felles-hjelpere.js';
 import { kvalTabell, gruppeTabell } from './regel-rangering.js';
 import { oppsett, losOpp, sluttrangering } from './regel-sluttspill.js';
 import { antallKamper } from './regel-gruppespill.js';
-import { kamperPerSpiller } from './regel-kvalifisering.js';
+import { kamperPerSpiller, kamperPerSpillerGrupper } from './regel-kvalifisering.js';
 
 export const FASER = [
   { id: 'kvalifisering', navn: 'Kvalifisering', kort: 'Kval.' },
@@ -59,6 +59,15 @@ export function kvalSpillere(d) {
 
 // ── Kvalifisering ──
 
+/** Gruppene i kvalifiseringen: [{ gruppe, spillere: [...] }] (tom liste hvis det ikke spilles i grupper) */
+export function kvalGrupper(d) {
+  const antall = d.turnering?.innstillinger?.kvalGrupper ?? 0;
+  return Array.from({ length: antall }, (_, i) => ({
+    gruppe: i + 1,
+    spillere: kvalSpillere(d).filter(s => s.kvalGruppe === i + 1),
+  }));
+}
+
 export function kvalKamper(d) {
   return (d.kamper ?? []).filter(k => k.fase === 'kval').sort((a, b) => a.runde - b.runde || a.bane - b.bane);
 }
@@ -70,7 +79,11 @@ export function brukSnitt(d) {
   const sp = kvalSpillere(d);
   if (sp.some(s => s.status === 'trukket')) return true;
   if (t.snitt) return true;
-  return !kamperPerSpiller(sp.length, t.innstillinger?.baner ?? 6, t.innstillinger?.runder ?? 5).likt;
+  const runder = t.innstillinger?.runder ?? 5;
+  if (t.innstillinger?.kvalGrupper) {
+    return !kamperPerSpillerGrupper(kvalGrupper(d).map(g => g.spillere.length), runder).likt;
+  }
+  return !kamperPerSpiller(sp.length, t.innstillinger?.baner ?? 6, runder).likt;
 }
 
 export function kvalResultat(d) {

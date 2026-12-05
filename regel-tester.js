@@ -4,7 +4,7 @@
 // ════════════════════════════════════════════════════════
 
 import { validerResultat, TIL_11, TIL_15, sumFormat, autoPoeng } from './regel-kampformat.js';
-import { lagProgram, kamperPerSpiller } from './regel-kvalifisering.js';
+import { lagProgram, kamperPerSpiller, lagGruppeProgram, fordelIGrupper, kamperPerSpillerGrupper } from './regel-kvalifisering.js';
 import { kvalTabell, gruppeTabell } from './regel-rangering.js';
 import { foreslaaNivaa1, delINivaa, sjekkDeling } from './regel-nivaa.js';
 import { lagUtkast, fordelGrupper, byttSpillere, flyttedeSpillere } from './regel-lag.js';
@@ -90,6 +90,33 @@ export function kjorTester(logg = console.log) {
     const resten = lagProgram({ spillere: igjen, baner: 6, fraRunde: 3, tilRunde: 5, historikk: forste, fro: 2 });
     lik(resten[0].runde, 3);
     sann(resten.every(r => r.kamper.every(k => ![...k.lag1, ...k.lag2].includes('s3'))));
+  });
+
+  test('Grupper: 30 spillere gir 6 grupper à 5', () => {
+    const ids = Array.from({ length: 30 }, (_, i) => `s${i + 1}`);
+    lik(fordelIGrupper(ids, 6).map(g => g.length), [5, 5, 5, 5, 5, 5]);
+    lik(fordelIGrupper(ids.slice(0, 28), 6).map(g => g.length), [5, 5, 5, 5, 4, 4]);
+    sann(kamperPerSpillerGrupper([5, 5, 5, 5, 5, 5], 5).likt);
+    sann(!kamperPerSpillerGrupper([5, 5, 5, 5, 4, 4], 5).likt);
+  });
+  test('Grupper à 5: alle spiller med alle i gruppen én gang', () => {
+    const ids = Array.from({ length: 30 }, (_, i) => `s${i + 1}`);
+    const grupper = fordelIGrupper(ids, 6);
+    const runder = lagGruppeProgram({ grupper, tilRunde: 5, fro: 11 });
+    const gruppeAv = new Map(grupper.flatMap((g, i) => g.map(id => [id, i + 1])));
+    const makkere = new Map(ids.map(i => [i, new Set()]));
+    const kamper = new Map(ids.map(i => [i, 0]));
+    for (const r of runder) {
+      lik(r.kamper.length, 6, 'én kamp per bane');
+      for (const k of r.kamper) {
+        sann([...k.lag1, ...k.lag2].every(id => gruppeAv.get(id) === k.gruppe), 'bare egen gruppe');
+        lik(k.bane, k.gruppe, 'gruppe = bane');
+        for (const [a, b] of [k.lag1, k.lag2]) { makkere.get(a).add(b); makkere.get(b).add(a); }
+        for (const id of [...k.lag1, ...k.lag2]) kamper.set(id, kamper.get(id) + 1);
+      }
+    }
+    sann([...makkere.values()].every(m => m.size === 4), 'fire ulike makkere');
+    sann([...kamper.values()].every(v => v === 4), 'fire kamper hver');
   });
 
   // ── Rangering ──

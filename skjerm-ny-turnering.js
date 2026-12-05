@@ -9,7 +9,8 @@ import { toast, visFeil, bekreft } from './felles-meldinger.js';
 import { krevAdmin } from './felles-admin.js';
 import { topp, standardHandlinger, boks } from './felles-visning.js';
 import { TIL_11, TIL_15, SUM_VALG, sumFormat, formatTekst } from './regel-kampformat.js';
-import { kamperPerSpiller, lagProgram } from './regel-kvalifisering.js';
+import { fordelIGrupper, kamperPerSpillerGrupper, lagGruppeProgram } from './regel-kvalifisering.js';
+import { stokk } from './regel-tilfeldig.js';
 import { foreslaaNivaa1, sjekkDeling } from './regel-nivaa.js';
 import { opprettTurnering } from './data-turneringer.js';
 import { tilstand } from './tilstand.js';
@@ -34,25 +35,73 @@ const nyttSkjema = () => ({
   utenfraNavn2: '',
   utenfraNivaa: 2,
   utenfraGruppe: 2,
+  gruppeAv: {},          // navn → gruppe (0, 1, …) i kvalifiseringen
 });
 let s = nyttSkjema();
+let valgtNavn = null;   // spiller som er valgt for bytte/flytting i gruppene
 
 const spillerListe = () => s.spillereTekst.split(/\n|,/).map(x => x.trim().replace(/\s+/g, ' ')).filter(Boolean);
 const totalt = () => spillerListe().length + (s.utenfra ? 2 : 0);
 const nivaa1 = () => s.nivaa1 ?? foreslaaNivaa1(totalt());
 const FORMAT = { til11: TIL_11, til15: TIL_15 };
 
+/**
+ * Kvalifiseringsgruppene (én per bane). Spillere admin har plassert beholder
+ * plassen sin; nye navn fyller opp gruppene i rekkefølge.
+ */
+function grupper() {
+  const navn = spillerListe();
+  const n = Math.max(1, s.baner);
+  const g = Array.from({ length: n }, () => []);
+  const uten = [];
+  for (const x of navn) {
+    const i = s.gruppeAv[x];
+    if (Number.isInteger(i) && i < n) g[i].push(x); else uten.push(x);
+  }
+  const mal = fordelIGrupper(navn, n).map(a => a.length);
+  for (const x of uten) {
+    let i = g.findIndex((a, j) => a.length < mal[j]);
+    if (i < 0) i = g.reduce((b, a, j) => (a.length < g[b].length ? j : b), 0);
+    g[i].push(x);
+    s.gruppeAv[x] = i;
+  }
+  return g;
+}
+
+function grupperHtml() {
+  const g = grupper();
+  if (!spillerListe().length) return '<div class="hjelp">Gruppene vises når du har lagt inn spillere.</div>';
+  return `
+    <div class="velger-rad" style="margin-bottom:10px">
+      <button type="button" class="vk" data-h="fordel" data-hvordan="liste">I listerekkefølge</button>
+      <button type="button" class="vk" data-h="fordel" data-hvordan="tilfeldig">Tilfeldig</button>
+    </div>
+    ${valgtNavn ? `<div class="valgt-banner"><span><strong>${esc(valgtNavn)}</strong> er valgt – trykk på en spiller for å bytte, eller «Flytt hit»</span><button type="button" class="knapp-liten-omriss" data-h="avbrytValg">Avbryt</button></div>` : ''}
+    ${g.map((liste, i) => `
+      <div class="kval-gruppe ${liste.length < 4 ? 'for-liten' : ''}">
+        <div class="kval-gruppe-hode">
+          <span><strong>Gruppe ${i + 1}</strong> <span class="dempet">· Bane ${i + 1} · ${liste.length} spillere</span></span>
+          ${valgtNavn && s.gruppeAv[valgtNavn] !== i ? `<button type="button" class="knapp-liten-omriss" data-h="flyttHit" data-g="${i}">Flytt hit</button>` : ''}
+        </div>
+        <div class="kval-gruppe-spillere">
+          ${liste.map(x => `<button type="button" class="sp-chip ${x === valgtNavn ? 'valgt' : ''}" data-h="gruppeSpiller" data-navn="${esc(x)}">${esc(x)}</button>`).join('')}
+        </div>
+      </div>`).join('')}`;
+}
+
 function sammendrag() {
   const n = spillerListe().length;
-  const kps = kamperPerSpiller(n, s.baner, s.runder);
+  const storrelser = grupper().map(g => g.length);
+  const kps = kamperPerSpillerGrupper(storrelser, s.runder);
+  const forLiten = storrelser.some(x => x < 4);
   const deling = sjekkDeling(totalt(), nivaa1());
   const dubletter = spillerListe().filter((x, i, a) => a.findIndex(y => y.toLowerCase() === x.toLowerCase()) !== i);
   const kampTekst = n < 4 ? 'Legg inn spillere' :
     kps.likt
-      ? `Alle får ${kps.min} kamp${kps.min === 1 ? '' : 'er'}${kps.pauserPerRunde ? ` og ${Math.round(kps.pauserPerRunde * s.runder / n)} pause` : ', ingen pause'}`
+      ? `Alle får ${kps.min} kamp${kps.min === 1 ? '' : 'er'}${s.runder - kps.min > 0 ? ` og ${s.runder - kps.min} pause` : ', ingen pause'}`
       : `Noen får ${kps.min} og noen ${kps.maks} kamper – rangeringen bruker snitt per kamp`;
   const iNivaa1Kval = nivaa1() - (s.utenfra && s.utenfraNivaa === 1 ? 2 : 0);
-  return { n, kps, deling, dubletter, kampTekst, iNivaa1Kval };
+  return { n, kps, deling, dubletter, kampTekst, iNivaa1Kval, forLiten };
 }
 
 function sammendragHtml() {
@@ -64,7 +113,7 @@ function sammendragHtml() {
     ? `Nivå 1: ${x.deling.nivaa1} spillere · ${x.deling.lag1} lag<br>Nivå 2: ${x.deling.nivaa2} spillere · ${x.deling.lag2} lag<br>
        <span class="${s.nivaa1 === null ? 'bla' : 'dempet'}">${s.nivaa1 === null ? `Foreslått for ${totalt()} spillere` : 'Endret av admin'}</span>`
     : '';
-  return { kampLinje, nivaaTekst, feil: x.deling.ok || !x.n ? '' : x.deling.feil.join(' '), dubletter: x.dubletter, iNivaa1Kval: x.iNivaa1Kval };
+  return { kampLinje, nivaaTekst, feil: x.deling.ok || !x.n ? '' : x.deling.feil.join(' '), dubletter: x.dubletter, iNivaa1Kval: x.iNivaa1Kval, forLiten: x.forLiten };
 }
 
 function oppdaterSammendrag() {
@@ -72,7 +121,8 @@ function oppdaterSammendrag() {
   const x = sammendragHtml();
   const sett = (id, html) => { const e = rot.querySelector(id); if (e) e.innerHTML = html; };
   sett('#nt-antall', `${spillerListe().length} spillere`);
-  sett('#nt-sjekk', x.kampLinje);
+  sett('#nt-sjekk', x.kampLinje + (x.forLiten && spillerListe().length ? boks('Hver gruppe må ha minst 4 spillere. Bruk færre baner eller flytt spillere.', 'feil') : ''));
+  sett('#nt-grupper', grupperHtml());
   sett('#nt-nivaa-tall', String(nivaa1()));
   sett('#nt-nivaa-tekst', x.nivaaTekst);
   sett('#nt-nivaa-feil', x.feil ? boks(x.feil, 'feil') : '');
@@ -117,7 +167,7 @@ function tegn() {
       <div class="etikett">Kvalifisering</div>
       <div class="kort"><div class="kort-innhold stabel">
         <div class="to-kol">
-          <div><div class="config-etikett">Baner</div>${trinn('baner', s.baner, 'baner')}</div>
+          <div><div class="config-etikett">Baner = grupper</div>${trinn('baner', s.baner, 'baner')}</div>
           <div><div class="config-etikett">Runder (maks ${STANDARD.maksRunder})</div>${trinn('runder', s.runder, 'runder')}</div>
         </div>
         <div id="nt-sjekk"></div>
@@ -137,6 +187,10 @@ function tegn() {
             <div class="hjelp">Bare oddetall, så kampen aldri blir uavgjort.</div>
           </div>` : ''}
       </div></div>
+
+      <div class="etikett">Grupper i kvalifiseringen</div>
+      <div class="hjelp" style="margin-bottom:10px">Én gruppe per bane. Spillerne spiller bare innad i gruppen sin – med 5 i gruppen spiller alle med alle én gang. Trykk på to spillere for å bytte dem.</div>
+      <div id="nt-grupper"></div>
 
       <div class="etikett">Nivåer</div>
       <div class="kort"><div class="kort-innhold stabel">
@@ -176,7 +230,13 @@ function tegn() {
 
 const handlinger = {
   ...standardHandlinger(),
-  tekst: e => { s[e.dataset.felt] = e.value; oppdaterSammendrag(); },
+  // Bare ved «input»: «change» kommer når feltet mister fokus, og en ny
+  // opptegning da ville sluke trykket på knappen man trykket på.
+  tekst: (e, hendelse) => {
+    if (hendelse?.type === 'change' || s[e.dataset.felt] === e.value) return;
+    s[e.dataset.felt] = e.value;
+    oppdaterSammendrag();
+  },
   utenfra: e => { s.utenfra = e.checked; s.nivaa1 = null; tegn(); },
   sett: e => {
     const f = e.dataset.felt;
@@ -187,10 +247,35 @@ const handlinger = {
   },
   trinn: e => {
     const f = e.dataset.felt, d = Number(e.dataset.d);
-    if (f === 'baner') s.baner = Math.min(12, Math.max(1, s.baner + d));
+    if (f === 'baner') { s.baner = Math.min(12, Math.max(1, s.baner + d)); s.gruppeAv = {}; valgtNavn = null; }
     if (f === 'runder') s.runder = Math.min(STANDARD.maksRunder, Math.max(1, s.runder + d));
     if (f === 'nivaa1') s.nivaa1 = Math.min(totalt(), Math.max(2, nivaa1() + d * 2));
     tegn();
+  },
+  gruppeSpiller: e => {
+    const navn = e.dataset.navn;
+    if (!valgtNavn) valgtNavn = navn;
+    else if (valgtNavn === navn) valgtNavn = null;
+    else {
+      const a = s.gruppeAv[valgtNavn], b = s.gruppeAv[navn];
+      s.gruppeAv[valgtNavn] = b; s.gruppeAv[navn] = a;
+      valgtNavn = null;
+    }
+    oppdaterSammendrag();
+  },
+  flyttHit: e => {
+    if (valgtNavn) s.gruppeAv[valgtNavn] = Number(e.dataset.g);
+    valgtNavn = null;
+    oppdaterSammendrag();
+  },
+  avbrytValg: () => { valgtNavn = null; oppdaterSammendrag(); },
+  fordel: e => {
+    const navn = e.dataset.hvordan === 'tilfeldig' ? stokk(spillerListe()) : spillerListe();
+    s.gruppeAv = {};
+    fordelIGrupper(navn, s.baner).forEach((g, i) => g.forEach(x => { s.gruppeAv[x] = i; }));
+    valgtNavn = null;
+    oppdaterSammendrag();
+    toast(e.dataset.hvordan === 'tilfeldig' ? 'Gruppene er trukket tilfeldig' : 'Gruppene følger rekkefølgen i listen');
   },
   opprett: async () => {
     if (lagrer) return;
@@ -199,6 +284,7 @@ const handlinger = {
     if (!s.navn.trim()) return toast('Gi turneringen et navn.', 'advarsel');
     if (navn.length < 8) return toast('Legg inn minst 8 spillere.', 'advarsel');
     if (x.dubletter.length) return toast('Noen navn står flere ganger.', 'advarsel');
+    if (x.forLiten) return toast('Hver gruppe må ha minst 4 spillere.', 'advarsel');
     if (s.utenfra && (!s.utenfraNavn1.trim() || !s.utenfraNavn2.trim())) return toast('Fyll inn navnene på laget utenfra.', 'advarsel');
     if (!x.deling.ok) {
       const videre = await bekreft({ tittel: 'Nivåene går ikke opp', tekst: `${esc(x.deling.feil.join(' '))}<br><br>Sluttspillet støtter 6–8 lag per nivå. Vil du opprette likevel?`, ok: 'Opprett likevel' });
@@ -219,6 +305,7 @@ const handlinger = {
           snitt: !x.kps.likt,
           innstillinger: {
             baner: s.baner,
+            kvalGrupper: s.baner,
             runder: s.runder,
             nivaa1: nivaa1(),
             kvalFormat,
@@ -229,11 +316,17 @@ const handlinger = {
           metoder: { 1: 'seedet', 2: 'seedet' },
         },
         spillerNavn: navn,
+        kvalGrupper: navn.map(x => (s.gruppeAv[x] ?? 0) + 1),
         utenfraNavn: s.utenfra ? [s.utenfraNavn1.trim(), s.utenfraNavn2.trim()] : null,
-        lagProgram: ids => lagProgram({ spillere: ids, baner: s.baner, tilRunde: s.runder }),
+        lagProgram: ids => {
+          const gr = Array.from({ length: s.baner }, () => []);
+          navn.forEach((x, i) => gr[s.gruppeAv[x] ?? 0].push(ids[i]));
+          return lagGruppeProgram({ grupper: gr, tilRunde: s.runder });
+        },
       });
       toast(`${s.navn.trim()} er opprettet · ${formatTekst(kvalFormat)}`);
       s = nyttSkjema();
+      valgtNavn = null;
       naviger('kvalifisering');
     } catch (e) {
       visFeil(e, 'Kunne ikke opprette turneringen');
