@@ -7,7 +7,7 @@
 // beskjeden «Ny versjon tilgjengelig».
 // ════════════════════════════════════════════════════════
 
-const VERSJON = 'rank-og-spill-v4';
+const VERSJON = 'rank-og-spill-v5';
 
 const FILER = [
   './', './index.html', './manifest.json',
