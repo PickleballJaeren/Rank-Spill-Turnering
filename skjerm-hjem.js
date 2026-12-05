@@ -57,6 +57,7 @@ function tegn() {
         </div>
         <button type="button" class="knapp knapp-primaer" data-h="nyTurnering">Ny turnering</button>
         <button type="button" class="knapp knapp-omriss" data-h="gaTil" data-til="arkiv" style="margin-top:10px">Se arkivet</button>
+        <button type="button" class="knapp knapp-omriss" data-h="delApp" style="margin-top:10px">${ikon('personer', 18)} Del appen (QR-kode og lenke)</button>
       </div>`;
     return;
   }
@@ -121,14 +122,15 @@ function tegn() {
         <button type="button" class="hjem-nav-knapp" data-h="admin">${ikon('tannhjul', 24)}<span>Admin</span></button>
         <button type="button" class="hjem-nav-knapp" data-h="gaTil" data-til="arkiv">${ikon('arkiv', 24)}<span>Arkiv</span></button>
       </div>
-      ${erAdmin() ? `<button type="button" class="knapp knapp-omriss" data-h="delApp" style="margin-top:12px">${ikon('personer', 18)} Del appen (QR-kode og lenke)</button>` : ''}
+      <button type="button" class="knapp knapp-omriss" data-h="delApp" style="margin-top:12px">${ikon('personer', 18)} Del appen (QR-kode og lenke)</button>
     </div>`;
 }
 
 const handlinger = {
   ...standardHandlinger(),
   folg: () => naviger(kampSkjerm(tilstand().turnering?.fase)),
-  delApp: () => visDeling(),
+  // Deling er for admin (PIN), som i Americano-appen
+  delApp: async () => { if (await krevAdmin('Del appen', 'Kun administrator kan dele appen.')) visDeling(); },
   nyTurnering: async () => { if (await krevAdmin('Ny turnering')) naviger('ny-turnering'); },
   velgMeg: async () => {
     const d = tilstand();
