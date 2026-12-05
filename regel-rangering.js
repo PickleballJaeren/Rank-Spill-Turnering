@@ -2,9 +2,12 @@
 // regel-rangering.js — tabeller og rangering
 //
 // Kvalifisering (individuell):
-//   Til 11:          poeng → poengforskjell → seire → loddtrekning
-//   Fast poengsum:   poeng → seire → loddtrekning
-//   Ulikt antall kamper: samme rekkefølge, men som snitt per kamp
+//   Til 11:          seire → poeng → poengforskjell → loddtrekning
+//   Fast poengsum:   seire → poeng → loddtrekning
+//   Ulikt antall kamper: samme rekkefølge, men som snitt per kamp.
+//   Da rangeres spillere med færre enn halvparten så mange kamper som
+//   den som har spilt flest, etter de andre (én god kamp skal ikke
+//   gi førsteplass).
 //
 // Gruppespill (lag, 1 poeng per seier):
 //   seire → innbyrdes oppgjør → poengforskjell → scorede poeng → loddtrekning
@@ -24,9 +27,12 @@ function tomRad(id, navn, status) {
  *   format:   kvalifiseringsformatet
  *   snitt:    true = ranger på snitt per kamp
  *   lodd:     { id: tall } fra loddtrekning
- * → { rader: [...], uavklart: [[id, id], ...] }  uavklart = helt like uten lodd
+ *   minKamper: færre kamper enn dette → rangeres sist (bare ved snitt).
+ *              Standard: halvparten av flest spilte kamper, rundet opp.
+ * → { rader: [...], uavklart: [[id, id], ...], minKamper }
+ *   uavklart = helt like uten lodd. Rader med fa: true har for få kamper.
  */
-export function kvalTabell({ spillere, kamper, format, snitt = false, lodd = {} }) {
+export function kvalTabell({ spillere, kamper, format, snitt = false, lodd = {}, minKamper = null }) {
   const rader = new Map(spillere.map(s => [s.id, tomRad(s.id, s.navn, s.status ?? 'aktiv')]));
   for (const k of kamper) {
     const r = k.resultat;
@@ -50,11 +56,16 @@ export function kvalTabell({ spillere, kamper, format, snitt = false, lodd = {} 
     return x;
   });
 
+  const maksKamper = Math.max(0, ...liste.filter(x => x.status !== 'trukket').map(x => x.kamper));
+  const grense = snitt ? (minKamper ?? Math.ceil(maksKamper / 2)) : 0;
+  for (const x of liste) x.fa = grense > 0 && x.kamper < grense;
+
   const nokler = x => {
     const p = snitt ? x.snittPoeng : x.poeng;
     const d = snitt ? x.snittDiff : x.diff;
     const s = snitt ? x.snittSeire : x.seire;
-    return format?.type === 'sum' ? [p, s] : [p, d, s];
+    const nok = x.fa ? 0 : 1;
+    return format?.type === 'sum' ? [nok, s, p] : [nok, s, p, d];
   };
   const like = (a, b) => nokler(a).every((v, i) => Math.abs(v - nokler(b)[i]) < 1e-9);
 
@@ -68,7 +79,7 @@ export function kvalTabell({ spillere, kamper, format, snitt = false, lodd = {} 
     return String(a.navn).localeCompare(String(b.navn), 'nb');
   });
 
-  return { rader: liste, uavklart: finnUavklarte(liste, like, lodd) };
+  return { rader: liste, uavklart: finnUavklarte(liste, like, lodd), minKamper: grense };
 }
 
 /** Finner grupper som er helt like og mangler loddtrekning. */

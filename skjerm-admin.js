@@ -10,13 +10,13 @@ import { erAdmin, krevAdmin, loggUtAdmin } from './felles-admin.js';
 import { topp, standardHandlinger, kampKort, tom, boks } from './felles-visning.js';
 import { TIL_11, TIL_15, formatTekst } from './regel-kampformat.js';
 import { modusTekst } from './regel-sluttspill.js';
-import { godkjenn } from './data-kamper.js';
 import { visDeling } from './felles-deling.js';
 import {
   venterGodkjenning, kvalSpillere, kvalResultat, spillerMap, faseNavn, kampSted, antallRunder, gruppeData, kvalGrupper,
+  banerOversikt, nesteKamper, kampLagIds, lagMap, lagTekst,
 } from './utregning.js';
 import {
-  nesteRundeStatus, startNesteRunde, trekkSpiller, gjeninnsettSpiller, leggTilSpiller, kvalHindringer,
+  godkjennKamp, settPaBane, nesteRundeStatus, startNesteRunde, trekkSpiller, gjeninnsettSpiller, leggTilSpiller, kvalHindringer,
   avsluttKvalifisering, sluttspillKlar, startSluttspill, turneringFerdig, avsluttTurnering, trekkLodd, endreFormat,
 } from './drift-turnering.js';
 
@@ -57,6 +57,40 @@ function godkjenningHtml(d) {
         </div>
       </div>`;
   }).join('');
+}
+
+/** Banene i gruppespill og sluttspill: hva som spilles, og neste kamp til ledige baner. */
+function banerHtml(d) {
+  const t = d.turnering;
+  if (t.fase !== 'gruppespill' && t.fase !== 'sluttspill') return '';
+  const oversikt = banerOversikt(d);
+  if (!oversikt.length) return '';
+  const neste = nesteKamper(d);
+  const lm = lagMap(d), sm = spillerMap(d);
+  const lagene = k => kampLagIds(d, k).map(id => `${lm.get(id)?.kode ?? '?'} ${lagTekst(d, id, lm, sm)}`).join(' – ');
+  let i = 0;
+  const rader = oversikt.map(b => {
+    if (b.kamp) {
+      return `
+        <div class="bane-rad">
+          <span class="bane-nr">${b.bane}</span>
+          <span class="bane-info"><strong>${esc(kampSted(d, b.kamp))}</strong><span class="meny-under">${esc(lagene(b.kamp))}</span></span>
+          <button type="button" class="knapp-liten-omriss" data-h="fjernBane" data-id="${b.kamp.id}" ${opptatt ? 'disabled' : ''}>Ta av</button>
+        </div>`;
+    }
+    const k = neste[i++];
+    return `
+      <div class="bane-rad ledig">
+        <span class="bane-nr">${b.bane}</span>
+        <span class="bane-info"><strong>Ledig</strong><span class="meny-under">${k ? `Neste: ${esc(kampSted(d, k))} · ${esc(lagene(k))}` : 'Ingen kamper er klare'}</span></span>
+        ${k ? `<button type="button" class="knapp-liten-gronn" data-h="settBane" data-id="${k.id}" data-bane="${b.bane}" ${opptatt ? 'disabled' : ''}>Start</button>` : ''}
+      </div>`;
+  }).join('');
+  const iKo = neste.length - i;
+  return `
+    <div class="etikett" style="margin-top:6px">Baner</div>
+    <div class="stabel-tett">${rader}</div>
+    <div class="hjelp" style="margin:6px 0 4px">${iKo > 0 ? `${iKo} kamp${iKo > 1 ? 'er' : ''} til er klar${iKo > 1 ? 'e' : ''}. ` : ''}Banen blir ledig når resultatet er sendt inn.</div>`;
 }
 
 function kvalHandlinger(d) {
@@ -123,6 +157,7 @@ function tegn() {
   rot.innerHTML = `${hode}
     <div class="scroll-omrade">
       ${t ? `<div class="etikett">Venter godkjenning · ${venterGodkjenning(d).length}</div>${godkjenningHtml(d)}` : ''}
+      ${t ? banerHtml(d) : ''}
       <div class="etikett" style="margin-top:6px">Turnering</div>
       <div class="stabel">${turnering}</div>
       <div class="etikett" style="margin-top:6px">Deling og enhet</div>
@@ -148,8 +183,23 @@ const handlinger = {
   nyTurnering: () => naviger('ny-turnering'),
   loggUt: () => { loggUtAdmin(); toast('Logget ut av admin'); tilbake(); },
   godkjenn: e => kjor('Kunne ikke godkjenne', async () => {
-    await godkjenn(tilstand().turnering.id, e.dataset.id, { p1: Number(e.dataset.p1), p2: Number(e.dataset.p2) });
-    toast(`Godkjent ${e.dataset.p1}–${e.dataset.p2}`);
+    const d = tilstand();
+    const k = d.kamper.find(x => x.id === e.dataset.id);
+    if (!k) return;
+    const r = await godkjennKamp(d, k, { p1: Number(e.dataset.p1), p2: Number(e.dataset.p2) });
+    toast(`Godkjent ${e.dataset.p1}–${e.dataset.p2}${r.iKo ? ' · sendes når du er på nett' : ''}`);
+  }),
+  settBane: e => kjor('Kunne ikke sette kampen på bane', async () => {
+    const d = tilstand();
+    const k = d.kamper.find(x => x.id === e.dataset.id);
+    if (!k) return;
+    await settPaBane(d, k, Number(e.dataset.bane));
+    toast(`Bane ${e.dataset.bane}: ${kampSted(d, k)}`);
+  }),
+  fjernBane: e => kjor('Kunne ikke ta kampen av banen', async () => {
+    const d = tilstand();
+    const k = d.kamper.find(x => x.id === e.dataset.id);
+    if (k) await settPaBane(d, k, null);
   }),
   nesteRunde: async () => {
     const d = tilstand();

@@ -5,15 +5,19 @@
 //   fase: 'kval' | 'gruppe' | 'slutt'
 //   kval:    runde, bane, lag1: [id, id], lag2: [id, id]
 //   gruppe:  nivaa, gruppe, runde, lag1Id, lag2Id
-//   slutt:   nivaa, kode ('K1', 'S1', 'F' …)
-//   status:  'planlagt' | 'venter' | 'godkjent'
+//   slutt:   nivaa, kode ('K1', 'S1', 'F' …),
+//            lag1Id/lag2Id når kampen er godkjent (lagene låses)
+//   status:  'planlagt' | 'godkjent'  (eldre data kan ha 'venter')
+//            «Venter godkjenning» = ikke godkjent og har forslag
+//            (se kampStatus i utregning.js)
 //   resultat: { p1, p2 } | null      (bare godkjent resultat)
-//   forslag: [{ p1, p2, av, tid }]   (innsendt av spillere)
+//   forslag: [{ p1, p2, av, avId, tid }]   (innsendt av spillere)
+//   bane, igang: gruppespill/sluttspill – kampen spilles nå på denne banen
 // ════════════════════════════════════════════════════════
 
 import {
   db, collection, doc, getDocs, updateDoc, onSnapshot, arrayUnion, serverTimestamp,
-  medId, SAMLING, skrivIBolker,
+  medId, SAMLING, skrivIBolker, utenAVente,
 } from './data-firebase.js';
 
 const ref = tid => collection(db, SAMLING.TURNERINGER, tid, SAMLING.KAMPER);
@@ -27,21 +31,46 @@ export async function hentKamper(tid) {
   return (await getDocs(ref(tid))).docs.map(medId);
 }
 
-/** En spiller sender inn et resultat. Venter på godkjenning fra admin. */
-export function sendForslag(tid, kid, { p1, p2, av }) {
-  return updateDoc(kampRef(tid, kid), {
-    forslag: arrayUnion({ p1, p2, av: av ?? 'Ukjent', tid: Date.now() }),
-    status: 'venter',
-  });
+/**
+ * En spiller sender inn et resultat.
+ * Status endres ikke, så en sen innsending kan aldri gjøre en godkjent kamp
+ * ugodkjent igjen.
+ *   godkjenning: { resultat, ekstra } når kampen skal godkjennes med en gang
+ *                (begge lag har sendt inn det samme)
+ * → { iKo } se utenAVente
+ */
+export function sendForslag(tid, kid, forslag, godkjenning = null) {
+  const data = { forslag: arrayUnion(forslag) };
+  if (godkjenning) {
+    Object.assign(data, {
+      resultat: godkjenning.resultat,
+      status: 'godkjent',
+      godkjent: serverTimestamp(),
+      igang: false,
+      ...(godkjenning.ekstra ?? {}),
+    });
+  }
+  return utenAVente(updateDoc(kampRef(tid, kid), data));
 }
 
-/** Admin godkjenner (eller overskriver) et resultat. */
-export function godkjenn(tid, kid, { p1, p2 }) {
-  return updateDoc(kampRef(tid, kid), {
+/**
+ * Admin godkjenner (eller overskriver) et resultat.
+ *   ekstra: f.eks. { lag1Id, lag2Id } for sluttspillkamper
+ * → { iKo } se utenAVente
+ */
+export function godkjenn(tid, kid, { p1, p2 }, ekstra = {}) {
+  return utenAVente(updateDoc(kampRef(tid, kid), {
     resultat: { p1, p2 },
     status: 'godkjent',
     godkjent: serverTimestamp(),
-  });
+    igang: false,
+    ...ekstra,
+  }));
+}
+
+/** Setter en kamp på en bane (spilles nå), eller tar den av (bane = null). */
+export function settBane(tid, kid, bane) {
+  return utenAVente(updateDoc(kampRef(tid, kid), { bane: bane ?? null, igang: !!bane }));
 }
 
 /** Ny referanse for en kamp (brukes i batcher). */

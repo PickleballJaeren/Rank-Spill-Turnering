@@ -3,14 +3,16 @@
 // Kjøres fra tester.html i nettleseren (eller med Node).
 // ════════════════════════════════════════════════════════
 
-import { validerResultat, TIL_11, TIL_15, sumFormat, autoPoeng } from './regel-kampformat.js';
+import { validerResultat, TIL_11, TIL_15, sumFormat, autoPoeng, foreslaMotpoeng, skalAutoGodkjennes } from './regel-kampformat.js';
 import { lagProgram, kamperPerSpiller, lagGruppeProgram, fordelIGrupper, kamperPerSpillerGrupper } from './regel-kvalifisering.js';
 import { kvalTabell, gruppeTabell } from './regel-rangering.js';
 import { foreslaaNivaa1, delINivaa, sjekkDeling } from './regel-nivaa.js';
 import { lagUtkast, fordelGrupper, byttSpillere, flyttedeSpillere } from './regel-lag.js';
 import { alleMotAlle } from './regel-gruppespill.js';
-import { oppsett, losOpp, sluttrangering } from './regel-sluttspill.js';
+import { oppsett, losOpp, sluttrangering, etterfolgere } from './regel-sluttspill.js';
 import { lagRng } from './regel-tilfeldig.js';
+import { velgTall } from './felles-poengvelger.js';
+import { kampStatus, venterGodkjenning, rundeStatus, kvalResultat, sluttData, kanRettes, nesteKamper, banerOversikt } from './utregning.js';
 
 export function kjorTester(logg = console.log) {
   let ok = 0, feil = 0;
@@ -120,12 +122,54 @@ export function kjorTester(logg = console.log) {
   });
 
   // ── Rangering ──
-  test('Kvalifiseringstabell: poeng, så poengforskjell', () => {
+  test('Kvalifiseringstabell: seire først, så poeng', () => {
     const spillere = ['a', 'b', 'c', 'd'].map(id => ({ id, navn: id }));
     const kamper = [{ lag1: ['a', 'b'], lag2: ['c', 'd'], resultat: { p1: 11, p2: 9 } }];
     const { rader } = kvalTabell({ spillere, kamper, format: TIL_11 });
-    lik(rader.map(r => r.poeng), [11, 11, 9, 9]);
+    lik(rader.map(r => r.seire), [1, 1, 0, 0]);
     lik(rader[0].diff, 2);
+  });
+  test('Kvalifiseringstabell: fire seire slår fire tap med mange poeng', () => {
+    const spillere = ['t', 'x', 'v', 'y', 'a', 'b', 'c', 'd'].map(id => ({ id, navn: id }));
+    const kamper = [];
+    for (let i = 0; i < 4; i++) kamper.push({ lag1: ['t', 'x'], lag2: ['a', 'b'], resultat: { p1: 13, p2: 15 } });
+    for (let i = 0; i < 4; i++) kamper.push({ lag1: ['v', 'y'], lag2: ['c', 'd'], resultat: { p1: 11, p2: 0 } });
+    const { rader } = kvalTabell({ spillere, kamper, format: TIL_11 });
+    const plass = id => rader.findIndex(r => r.id === id);
+    sann(plass('v') < plass('t'), 'vinneren foran taperen');
+    lik(rader.slice(0, 4).map(r => r.seire), [4, 4, 4, 4]);
+  });
+  test('Kvalifiseringstabell: like mange seire → flest poeng foran', () => {
+    const spillere = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map(id => ({ id, navn: id }));
+    const kamper = [
+      { lag1: ['a', 'b'], lag2: ['c', 'd'], resultat: { p1: 13, p2: 11 } },
+      { lag1: ['e', 'f'], lag2: ['g', 'h'], resultat: { p1: 11, p2: 0 } },
+    ];
+    const { rader } = kvalTabell({ spillere, kamper, format: TIL_11 });
+    lik(rader.slice(0, 2).map(r => r.id).sort(), ['a', 'b']);
+    lik(rader.slice(4, 6).map(r => r.id).sort(), ['c', 'd'], 'taper med 11 poeng foran taper med 0');
+  });
+  test('Fast poengsum: seire først, så poeng', () => {
+    const spillere = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map(id => ({ id, navn: id }));
+    const kamper = [
+      { lag1: ['a', 'b'], lag2: ['c', 'd'], resultat: { p1: 6, p2: 5 } },
+      { lag1: ['e', 'f'], lag2: ['g', 'h'], resultat: { p1: 4, p2: 7 } },
+    ];
+    const { rader } = kvalTabell({ spillere, kamper, format: sumFormat(11) });
+    lik(rader.slice(0, 4).map(r => r.id).sort(), ['a', 'b', 'g', 'h']);
+    lik(rader[0].poeng, 7);
+    lik(rader[4].poeng, 5);
+  });
+  test('Snitt: én kamp gir ikke førsteplass', () => {
+    const spillere = ['a', 'b', 'c', 'd', 'sen', 'z'].map(id => ({ id, navn: id }));
+    const kamper = [];
+    for (let i = 0; i < 4; i++) kamper.push({ lag1: ['a', 'b'], lag2: ['c', 'd'], resultat: { p1: 11, p2: 5 } });
+    kamper.push({ lag1: ['sen', 'z'], lag2: ['c', 'd'], resultat: { p1: 15, p2: 13 } });
+    const { rader, minKamper } = kvalTabell({ spillere, kamper, format: TIL_11, snitt: true });
+    lik(minKamper, 3);
+    sann(rader.find(r => r.id === 'sen').fa, 'sen er merket');
+    lik(rader.slice(0, 2).map(r => r.id).sort(), ['a', 'b']);
+    lik(rader.findIndex(r => r.id === 'sen') >= 4, true, 'sen står etter de med nok kamper');
   });
   test('Kvalifiseringstabell: helt like uten lodd markeres', () => {
     const spillere = ['a', 'b', 'c', 'd'].map(id => ({ id, navn: id }));
@@ -217,6 +261,118 @@ export function kjorTester(logg = console.log) {
     const res = { K1: { p1: 15, p2: 5 }, K2: { p1: 5, p2: 15 }, S1: { p1: 15, p2: 5 }, S2: { p1: 15, p2: 5 }, F: { p1: 15, p2: 5 }, B: { p1: 15, p2: 5 }, P5: { p1: 15, p2: 5 } };
     const r = sluttrangering(o, plasser, res);
     lik(r.map(x => x.lagIds[0]), ['a1', 'b1', 'a3', 'a2', 'b3', 'b2']);
+  });
+
+  test('Sluttspill: lag i spilte kamper låses', () => {
+    const o = oppsett(8, 'kryss');
+    const plasser = { 1: ['a1', 'a2', 'a3', 'a4'], 2: ['b1', 'b2', 'b3', 'b4'] };
+    const res = { K1: { p1: 15, p2: 3 }, K3: { p1: 15, p2: 3 }, S1: { p1: 15, p2: 10 } };
+    // K1 rettes i ettertid slik at b4 vinner, men S1 er spilt mellom a1 og a3
+    const rettet = { ...res, K1: { p1: 3, p2: 15 } };
+    const los = losOpp(o, plasser, rettet, { S1: { a: 'a1', b: 'a3' } });
+    lik([los.get('S1').a, los.get('S1').b], ['a1', 'a3']);
+    lik(los.get('S1').vinner, 'a1');
+    lik(etterfolgere(o, 'K1').map(k => k.kode), ['S1']);
+    lik(etterfolgere(o, 'S1').map(k => k.kode), ['F', 'B']);
+  });
+
+  // ── Poengføring ──
+  test('Foreslå motstanderens poeng (til 11)', () => {
+    lik([0, 7, 9, 10, 11, 12, 13, 14, 15].map(t => foreslaMotpoeng(TIL_11, t)), [11, 11, 11, 12, null, 10, 11, 12, null]);
+    lik([13, 14, 16, 17, 18].map(t => foreslaMotpoeng(TIL_15, t)), [15, 16, 14, 15, null]);
+    lik(foreslaMotpoeng(sumFormat(11), 7), null);
+    for (const t of [0, 7, 10, 12, 14]) sann(validerResultat(TIL_11, t, foreslaMotpoeng(TIL_11, t)).ok, `${t}`);
+  });
+  test('Poengvelger: forslag merkes AUTO og kan endres', () => {
+    let v = velgTall(TIL_11, { p1: null, p2: null, aktiv: 1 }, 7);
+    lik([v.p1, v.p2, v.auto, v.aktiv], [7, 11, 2, 1]);
+    v = velgTall(TIL_11, v, 13);                       // ombestemmer seg: 13 → foreslår 11
+    lik([v.p1, v.p2, v.auto], [13, 11, 2]);
+    v = velgTall(TIL_11, v, 11);                       // 11 kan ikke regnes ut → hopp til lag 2
+    lik([v.p1, v.p2, v.auto, v.aktiv], [11, null, null, 2]);
+    v = velgTall(TIL_11, { ...v, aktiv: 2 }, 6);       // lag 2 = 6, lag 1 står
+    lik([v.p1, v.p2], [11, 6]);
+    v = velgTall(TIL_11, { p1: 9, p2: null, aktiv: 2 }, 4); // valgt selv på begge sider: ingen endring på lag 1
+    lik([v.p1, v.p2], [9, 4]);
+  });
+
+  // ── Godkjenning ──
+  test('Automatisk godkjenning når begge lag er enige', () => {
+    const l1 = ['a', 'b'], l2 = ['c', 'd'];
+    sann(skalAutoGodkjennes([{ p1: 11, p2: 7, avId: 'a' }], { p1: 11, p2: 7, avId: 'c' }, l1, l2));
+    sann(!skalAutoGodkjennes([{ p1: 11, p2: 7, avId: 'a' }], { p1: 11, p2: 7, avId: 'b' }, l1, l2), 'samme lag');
+    sann(!skalAutoGodkjennes([{ p1: 11, p2: 7, avId: 'a' }], { p1: 11, p2: 8, avId: 'c' }, l1, l2), 'ulikt');
+    sann(!skalAutoGodkjennes([{ p1: 11, p2: 7, avId: 'a' }], { p1: 11, p2: 7, avId: null }, l1, l2), 'ukjent');
+    sann(!skalAutoGodkjennes([{ p1: 11, p2: 7, avId: 'x' }], { p1: 11, p2: 7, avId: 'c' }, l1, l2), 'utenforstående');
+  });
+  test('Status: sen innsending gjør ikke godkjent kamp ugodkjent', () => {
+    lik(kampStatus({ status: 'planlagt', forslag: [] }), 'planlagt');
+    lik(kampStatus({ status: 'planlagt', forslag: [{ p1: 11, p2: 3 }] }), 'venter');
+    lik(kampStatus({ status: 'venter' }), 'venter', 'eldre data');
+    lik(kampStatus({ status: 'godkjent', forslag: [{ p1: 11, p2: 3 }, { p1: 11, p2: 4 }] }), 'godkjent');
+    const d = { turnering: { aktivRunde: 1 }, kamper: [
+      { id: 'k1', fase: 'kval', runde: 1, bane: 1, lag1: [], lag2: [], status: 'godkjent', resultat: { p1: 11, p2: 3 }, forslag: [{ p1: 11, p2: 4 }] },
+      { id: 'k2', fase: 'kval', runde: 1, bane: 2, lag1: [], lag2: [], status: 'planlagt', forslag: [{ p1: 11, p2: 4 }] },
+      { id: 'k3', fase: 'kval', runde: 1, bane: 3, lag1: [], lag2: [], status: 'planlagt', forslag: [] },
+    ] };
+    lik(venterGodkjenning(d).map(k => k.id), ['k2']);
+    const r = rundeStatus(d, 1);
+    lik([r.innsendt, r.godkjent], [2, 1]);
+  });
+
+  // ── Turnering i sluttspill: retting, baner ──
+  const sluttTurnering = () => {
+    const lag = [];
+    for (const g of [1, 2]) for (let p = 1; p <= 4; p++) lag.push({ id: `g${g}p${p}`, nivaa: 1, gruppe: g, kode: `${g === 1 ? 'A' : 'B'}${p}`, spillere: [`s${g}${p}a`, `s${g}${p}b`] });
+    const kamper = [];
+    let n = 0;
+    for (const g of [1, 2]) {
+      const ids = lag.filter(l => l.gruppe === g).map(l => l.id);
+      for (const k of alleMotAlle(ids)) {
+        // laget med lavest nummer vinner alltid → plass 1–4 i rekkefølge
+        const p1 = ids.indexOf(k.lag1Id) < ids.indexOf(k.lag2Id) ? 11 : 5;
+        kamper.push({ id: `gk${n++}`, fase: 'gruppe', nivaa: 1, gruppe: g, runde: k.runde, lag1Id: k.lag1Id, lag2Id: k.lag2Id, status: 'godkjent', resultat: { p1, p2: p1 === 11 ? 5 : 11 } });
+      }
+    }
+    for (const [i, kode] of ['K1', 'K2', 'K3', 'K4', 'S1', 'S2', 'F', 'B'].entries()) {
+      kamper.push({ id: kode, fase: 'slutt', nivaa: 1, kode, rekkefolge: i, status: 'planlagt', forslag: [] });
+    }
+    return { turnering: { fase: 'sluttspill', sluttspill: { 1: { modus: 'kryss' } }, innstillinger: { baner: 3 }, lodd: {} }, lag, kamper, spillere: [] };
+  };
+  test('Retting låst: gruppespill etter at sluttspillet har startet', () => {
+    const d = sluttTurnering();
+    sann(!kanRettes(d, d.kamper[0]).ok);
+    sann(kanRettes(d, d.kamper.find(k => k.kode === 'K1')).ok, 'ikke godkjent kan alltid registreres');
+  });
+  test('Retting i sluttspill: poeng kan rettes, vinner ikke når neste kamp er spilt', () => {
+    const d = sluttTurnering();
+    const sett = (kode, data) => { d.kamper = d.kamper.map(k => (k.kode === kode ? { ...k, ...data } : k)); };
+    sett('K1', { status: 'godkjent', resultat: { p1: 15, p2: 3 }, lag1Id: 'g1p1', lag2Id: 'g2p4' });
+    sett('K3', { status: 'godkjent', resultat: { p1: 15, p2: 3 }, lag1Id: 'g1p3', lag2Id: 'g2p2' });
+    sann(kanRettes(d, d.kamper.find(k => k.kode === 'K1'), { p1: 3, p2: 15 }).ok, 'S1 ikke spilt ennå');
+    sett('S1', { forslag: [{ p1: 15, p2: 10 }] });
+    const k1 = d.kamper.find(k => k.kode === 'K1');
+    sann(kanRettes(d, k1, { p1: 15, p2: 7 }).ok, 'samme vinner');
+    sann(!kanRettes(d, k1, { p1: 7, p2: 15 }).ok, 'ny vinner');
+    lik(sluttData(d, 1).los.get('S1').a, 'g1p1');
+  });
+  test('Baner: neste kamper uten at et lag står to ganger', () => {
+    const d = sluttTurnering();
+    const neste = nesteKamper(d);
+    lik(neste.map(k => k.kode), ['K1', 'K2', 'K3', 'K4'], 'kvartfinalene er klare, semifinalene ikke');
+    d.kamper = d.kamper.map(k => (k.kode === 'K1' ? { ...k, bane: 2, igang: true } : k));
+    lik(banerOversikt(d).map(b => b.kamp?.kode ?? null), [null, 'K1', null]);
+    lik(nesteKamper(d).map(k => k.kode), ['K2', 'K3', 'K4']);
+    d.kamper = d.kamper.map(k => (k.kode === 'K1' ? { ...k, forslag: [{ p1: 15, p2: 3 }] } : k));
+    lik(banerOversikt(d).map(b => b.kamp), [null, null, null], 'banen er ledig når resultatet er sendt inn');
+  });
+  test('Tabellen følger lagret rekkefølge etter kvalifiseringen', () => {
+    const spillere = ['a', 'b', 'c', 'd'].map((id, i) => ({ id, navn: id, rekkefolge: i }));
+    const kamper = [{ id: 'k', fase: 'kval', runde: 1, bane: 1, lag1: ['a', 'b'], lag2: ['c', 'd'], status: 'godkjent', resultat: { p1: 11, p2: 9 } }];
+    const t = { fase: 'kvalifisering', innstillinger: { runder: 1, baner: 1, kvalFormat: TIL_11 }, lodd: { a: 0.9, b: 0.1, c: 0.9, d: 0.1 } };
+    lik(kvalResultat({ turnering: t, spillere, kamper }).rader.map(r => r.id), ['a', 'b', 'c', 'd']);
+    const etter = { ...t, fase: 'nivaa', rekkefolge: ['b', 'a', 'd', 'c'] };
+    lik(kvalResultat({ turnering: etter, spillere, kamper }).rader.map(r => r.id), ['b', 'a', 'd', 'c']);
   });
 
   logg(`\n${ok} bestått, ${feil} feilet`, feil === 0);

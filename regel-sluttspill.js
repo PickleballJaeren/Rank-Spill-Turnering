@@ -119,9 +119,11 @@ export function kildeTekst(k) {
  * Finner hvilke lag som spiller hver kamp.
  *   plasser:    { 1: [lagId i rekkefølge], 2: [...] } – bare når gruppen er ferdig
  *   resultater: { kode: { p1, p2 } } – godkjente resultater per kamp
+ *   faste:      { kode: { a, b } } – lagene slik de var da kampen ble godkjent.
+ *               Spilte kamper beholder lagene sine selv om noe før dem endres.
  * → Map(kode → { a: lagId|null, b: lagId|null, vinner, taper })
  */
-export function losOpp(oppsettet, plasser, resultater) {
+export function losOpp(oppsettet, plasser, resultater, faste = {}) {
   const los = new Map();
   const finn = kilde => {
     if (kilde.g) return plasser?.[kilde.g]?.[kilde.p - 1] ?? null;
@@ -131,7 +133,8 @@ export function losOpp(oppsettet, plasser, resultater) {
     return kilde.v ? x.vinner : x.taper;
   };
   for (const k of oppsettet.kamper) {
-    const a = finn(k.a), b = finn(k.b);
+    const fast = faste?.[k.kode];
+    const a = fast?.a ?? finn(k.a), b = fast?.b ?? finn(k.b);
     const r = resultater?.[k.kode];
     let vinner = null, taper = null;
     if (r && a && b) {
@@ -147,8 +150,8 @@ export function losOpp(oppsettet, plasser, resultater) {
  * Endelig rangering når alt er spilt.
  * → [{ plass, lagIds: [...] }] sortert, eller null hvis noe mangler
  */
-export function sluttrangering(oppsettet, plasser, resultater) {
-  const los = losOpp(oppsettet, plasser, resultater);
+export function sluttrangering(oppsettet, plasser, resultater, faste = {}) {
+  const los = losOpp(oppsettet, plasser, resultater, faste);
   const perPlass = new Map();
   const legg = (plass, id) => {
     if (!perPlass.has(plass)) perPlass.set(plass, []);
@@ -167,4 +170,9 @@ export function sluttrangering(oppsettet, plasser, resultater) {
     if (id) legg(f.plass, id);
   }
   return [...perPlass.entries()].sort((a, b) => a[0] - b[0]).map(([plass, lagIds]) => ({ plass, lagIds }));
+}
+
+/** Kampene som får et lag fra kampen med denne koden (vinner eller taper). */
+export function etterfolgere(oppsettet, kode) {
+  return oppsettet.kamper.filter(k => [k.a, k.b].some(x => x.v === kode || x.t === kode));
 }

@@ -11,6 +11,7 @@ import { tilstand, sett, abonner } from './tilstand.js';
 import { naviger, oppdaterAktiv } from './felles-navigasjon.js';
 import { vedAdminEndring } from './felles-admin.js';
 import { startPwa } from './felles-pwa.js';
+import { visFeil } from './felles-meldinger.js';
 
 // Skjermene registrerer seg selv når de lastes
 import { kampSkjerm } from './skjerm-hjem.js';
@@ -32,6 +33,9 @@ abonner(() => {
   requestAnimationFrame(() => { planlagt = false; oppdaterAktiv(); });
 });
 vedAdminEndring(() => oppdaterAktiv());
+
+// Et resultat som lå i kø (uten nett) ble avvist av databasen da det ble sendt
+window.addEventListener('rp-skrivefeil', e => visFeil(e.detail, 'Et resultat ble ikke lagret'));
 
 // ── Lyttere på aktiv turnering ──
 let aktivId = null;

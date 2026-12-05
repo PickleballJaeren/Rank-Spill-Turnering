@@ -10,12 +10,48 @@ import { lagUtkast, fordelGrupper } from './regel-lag.js';
 import { alleMotAlle } from './regel-gruppespill.js';
 import { oppsett, modusValg } from './regel-sluttspill.js';
 import { oppdaterTurnering, turneringOp, nySpillerOp } from './data-turneringer.js';
-import { erstattKamper, opprettKamper } from './data-kamper.js';
+import { erstattKamper, opprettKamper, sendForslag, godkjenn, settBane } from './data-kamper.js';
 import { settStatus, nySpillerRef } from './data-spillere.js';
 import { lagreLagOgKamper } from './data-lag.js';
+import { skalAutoGodkjennes } from './regel-kampformat.js';
 import {
   kvalKamper, kvalSpillere, kvalResultat, rundeStatus, gruppeData, sluttData, lagMap, spillerMap, parTekst,
+  kampStatus, kampSpillere, kampLagIds,
 } from './utregning.js';
+
+// ── Resultater ──
+
+/** Lagene i en sluttspillkamp, til å låse dem når kampen godkjennes. */
+function lagSomLases(d, k) {
+  if (k.fase !== 'slutt') return {};
+  const [a, b] = kampLagIds(d, k);
+  return a && b ? { lag1Id: a, lag2Id: b } : {};
+}
+
+/** Admin godkjenner eller retter et resultat. → { iKo } */
+export function godkjennKamp(d, k, { p1, p2 }) {
+  return godkjenn(d.turnering.id, k.id, { p1, p2 }, lagSomLases(d, k));
+}
+
+/**
+ * En spiller sender inn et resultat.
+ * Har en spiller fra det andre laget allerede sendt inn det samme,
+ * godkjennes kampen med en gang.
+ * → { iKo, godkjent }
+ */
+export async function sendInnResultat(d, k, { p1, p2, meg = null }) {
+  const sm = spillerMap(d);
+  const nytt = { p1, p2, av: meg ? (sm.get(meg)?.navn ?? 'Ukjent') : 'Ukjent', avId: meg ?? null, tid: Date.now() };
+  const [l1, l2] = kampSpillere(d, k);
+  const auto = skalAutoGodkjennes(k.forslag ?? [], nytt, l1, l2);
+  const r = await sendForslag(d.turnering.id, k.id, nytt, auto ? { resultat: { p1, p2 }, ekstra: lagSomLases(d, k) } : null);
+  return { ...r, godkjent: auto };
+}
+
+/** Setter en kamp på en bane (spilles nå). bane = null tar den av. */
+export function settPaBane(d, k, bane) {
+  return settBane(d.turnering.id, k.id, bane);
+}
 
 // ── Kvalifisering ──
 
@@ -207,7 +243,7 @@ export async function startSluttspill(d, nivaa, modus) {
 export async function byttSluttspillModus(d, nivaa, modus) {
   const t = d.turnering;
   const gamle = d.kamper.filter(k => k.fase === 'slutt' && k.nivaa === nivaa);
-  if (gamle.some(k => k.status !== 'planlagt')) throw new Error('Sluttspillet har allerede resultater.');
+  if (gamle.some(k => kampStatus(k) !== 'planlagt')) throw new Error('Sluttspillet har allerede resultater.');
   const g = gruppeData(d, nivaa);
   const opps = oppsett(g.antallLag, modus);
   const kamper = opps.kamper.map((k, i) => ({ fase: 'slutt', nivaa, kode: k.kode, rekkefolge: i }));

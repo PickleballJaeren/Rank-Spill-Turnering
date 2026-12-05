@@ -3,7 +3,7 @@
 // ════════════════════════════════════════════════════════
 
 import { esc, ikon } from './felles-hjelpere.js';
-import { parTekst, spillerMap, kampSpillere, kampSted, venterGodkjenning } from './utregning.js';
+import { parTekst, spillerMap, kampSpillere, kampSted, venterGodkjenning, kampStatus } from './utregning.js';
 import { erAdmin, krevAdmin } from './felles-admin.js';
 import { naviger, tilbake } from './felles-navigasjon.js';
 
@@ -36,8 +36,10 @@ export function adminKnapp(d) {
 
 /** Fargemerke for status på en kamp. */
 export function statusMerke(k, { min = false } = {}) {
-  if (k.status === 'godkjent') return '<span class="pill pill-gronn">Godkjent</span>';
-  if (k.status === 'venter') return '<span class="pill pill-gul">Venter godkjenning</span>';
+  const s = kampStatus(k);
+  if (s === 'godkjent') return '<span class="pill pill-gronn">Godkjent</span>';
+  if (s === 'venter') return '<span class="pill pill-gul">Venter godkjenning</span>';
+  if (k.fase !== 'kval' && k.igang && k.bane) return `<span class="pill pill-bla pill-na">Bane ${k.bane} · nå</span>`;
   if (min) return '<span class="pill pill-bla">Din kamp</span>';
   return '<span class="pill pill-gra">Ikke spilt</span>';
 }
@@ -60,7 +62,8 @@ export function kampKort(d, k, { meg = null, tittel = null, klikk = true, sm = s
   const min = meg && [...l1, ...l2].includes(meg);
   const [p1, p2] = visPoeng(k);
   const vant1 = p1 !== null && p1 > p2;
-  const farge = k.status === 'godkjent' ? 'gronn' : k.status === 'venter' ? 'gul' : '';
+  const status = kampStatus(k);
+  const farge = status === 'godkjent' ? 'gronn' : status === 'venter' ? 'gul' : '';
   const rad = (ids, p, vinner) => `
     <div class="lag-linje">
       <span class="${vinner ? 'vinner' : ''}">${ids.length ? esc(parTekst(d, ids, sm)) : '<span class="dempet">Avgjøres senere</span>'}</span>
@@ -69,7 +72,7 @@ export function kampKort(d, k, { meg = null, tittel = null, klikk = true, sm = s
   const innhold = `
     <div class="kamp-hode"><span>${esc(tittel ?? kampSted(d, k))}</span>${statusMerke(k, { min })}</div>
     <div class="kamp-kropp">${rad(l1, p1, p1 !== null && vant1)}${rad(l2, p2, p2 !== null && !vant1)}</div>`;
-  const klasser = `kamp-kort ${min ? 'min' : ''} ${k.status === 'venter' ? 'venter' : ''}`;
+  const klasser = `kamp-kort ${min ? 'min' : ''} ${status === 'venter' ? 'venter' : ''}`;
   if (!klikk) return `<div class="${klasser}">${innhold}</div>`;
   return `<button type="button" class="${klasser} klikkbar" data-h="apneKamp" data-id="${k.id}">${innhold}</button>`;
 }

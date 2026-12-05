@@ -1,0 +1,8 @@
+{
+  "name": "rank-og-spill",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node kjor-tester.js"
+  }
+}

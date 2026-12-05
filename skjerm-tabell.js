@@ -15,7 +15,7 @@ let fane = 'kval';
 
 /** Kvalifiseringstabellen som HTML (brukes også i arkivet). */
 export function kvalTabellHtml(d, { meg = null, visGrense = true } = {}) {
-  const { rader } = kvalResultat(d);
+  const { rader, minKamper } = kvalResultat(d);
   const snitt = brukSnitt(d);
   const sum = erSumFormat(d.turnering?.innstillinger?.kvalFormat);
   const grense = nivaaGrense(d);
@@ -27,16 +27,16 @@ export function kvalTabellHtml(d, { meg = null, visGrense = true } = {}) {
     return `
       <div class="tabell-rad ${erMeg ? 'meg' : ''} ${x.status === 'trukket' ? 'trukket' : ''}">
         <span class="t-plass ${plass === 1 ? 'gull' : plass <= 3 ? 'bla' : ''}">${plass ?? '–'}</span>
-        <span class="t-navn">${esc(x.navn)}${erMeg ? ' <span class="dempet">(deg)</span>' : ''}${x.status === 'trukket' ? ' <span class="pill pill-gra">Trukket</span>' : ''}</span>
+        <span class="t-navn">${esc(x.navn)}${erMeg ? ' <span class="dempet">(deg)</span>' : ''}${x.status === 'trukket' ? ' <span class="pill pill-gra">Trukket</span>' : x.fa ? ' <span class="pill pill-gra">Få kamper</span>' : ''}</span>
         <span class="t-tall">${x.kamper}</span>
-        <span class="t-tall sterk">${snitt ? tall(x, x.snittPoeng) : x.poeng}</span>
+        <span class="t-tall gronn sterk">${x.seire}</span>
+        <span class="t-tall">${snitt ? tall(x, x.snittPoeng) : x.poeng}</span>
         ${sum ? '' : `<span class="t-tall dempet">${snitt ? (x.kamper ? medFortegn(x.snittDiff, 1) : '–') : medFortegn(x.diff)}</span>`}
-        <span class="t-tall gronn">${x.seire}</span>
       </div>`;
   };
   const kol = sum ? 'tabell-4' : 'tabell-5';
   let html = `<div class="tabell ${kol}">
-    <div class="tabell-rad tabell-hode"><span>#</span><span>Spiller</span><span>K</span><span>${snitt ? 'Snitt' : 'P'}</span>${sum ? '' : '<span>+/−</span>'}<span>S</span></div>`;
+    <div class="tabell-rad tabell-hode"><span>#</span><span>Spiller</span><span>K</span><span>S</span><span>${snitt ? 'Snitt' : 'P'}</span>${sum ? '' : '<span>+/−</span>'}</div>`;
   if (visGrense) html += `<div class="skille nivaa1">Nivå 1 · plass 1–${grense}</div>`;
   aktive.forEach((x, i) => {
     if (visGrense && i === grense) html += `<div class="skille nivaa2">Nivå 2 · plass ${grense + 1}–${aktive.length}</div>`;
@@ -44,8 +44,11 @@ export function kvalTabellHtml(d, { meg = null, visGrense = true } = {}) {
   });
   if (trukket.length) html += `<div class="skille">Trukket</div>${trukket.map(x => rad(x, null)).join('')}`;
   html += '</div>';
-  html += `<div class="hjelp sentrert">K = kamper · ${snitt ? 'Snitt = poeng per kamp' : 'P = poeng'}${sum ? '' : ' · +/− = poengforskjell'} · S = seire</div>`;
-  if (snitt) html += `<div class="hjelp sentrert">Rangert på snitt per kamp fordi ikke alle har like mange kamper.</div>`;
+  html += `<div class="hjelp sentrert">K = kamper · S = seire · ${snitt ? 'Snitt = poeng per kamp' : 'P = poeng'}${sum ? '' : ' · +/− = poengforskjell'}</div>`;
+  html += `<div class="hjelp sentrert">Rangert på seire, så poeng${sum ? '' : ', så poengforskjell'}.</div>`;
+  if (snitt) {
+    html += `<div class="hjelp sentrert">Regnes per kamp fordi ikke alle har like mange kamper.${minKamper > 1 ? ` Spillere med færre enn ${minKamper} kamper står etter de andre.` : ''}</div>`;
+  }
   return html;
 }
 

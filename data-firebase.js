@@ -1,11 +1,16 @@
 // ════════════════════════════════════════════════════════
 // data-firebase.js — oppkobling til Firebase
 // Alle andre data-filer henter Firestore-funksjonene herfra.
+//
+// Dataene lagres også på enheten (IndexedDB), så appen virker i en hall
+// med dårlig nett: det man har sett, vises uten nett, og resultater som
+// sendes inn uten nett, sendes automatisk når nettet er tilbake.
 // ════════════════════════════════════════════════════════
 
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
 import {
-  getFirestore, collection, doc, addDoc, setDoc, updateDoc, deleteDoc,
+  getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
+  collection, doc, addDoc, setDoc, updateDoc, deleteDoc,
   getDoc, getDocs, query, where, orderBy, limit, onSnapshot,
   serverTimestamp, writeBatch, arrayUnion, deleteField,
 } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
@@ -14,7 +19,13 @@ import { FB_CONFIG } from './config.js';
 let db = null;
 let oppstartFeil = null;
 try {
-  db = getFirestore(initializeApp(FB_CONFIG));
+  const app = initializeApp(FB_CONFIG);
+  try {
+    db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+  } catch (e) {
+    console.warn('[Firebase] Lokal lagring er ikke tilgjengelig, bruker bare minnet:', e?.message ?? e);
+    db = getFirestore(app);
+  }
 } catch (e) {
   oppstartFeil = e;
   console.error('[Firebase] Kunne ikke koble til:', e?.message ?? e);
@@ -39,6 +50,32 @@ export const SAMLING = {
   KAMPER: 'kamper',
   LAG: 'lag',
 };
+
+/**
+ * Venter ikke på serveren ved dårlig nett.
+ * Firestore legger skrivingen i kø lokalt med en gang, men løftet blir først
+ * ferdig når serveren har svart. Uten nett ville knappen da stått på «Lagrer…».
+ * Her går vi videre etter kort tid (med en gang uten nett):
+ *   → { iKo: false } sendt til serveren
+ *   → { iKo: true }  ligger i kø og sendes når nettet er tilbake
+ * Feil som kommer etter at vi har gått videre, meldes med hendelsen
+ * «rp-skrivefeil» på window (app.js viser en melding).
+ */
+export function utenAVente(skriving, ms = 1500) {
+  return new Promise((ok, feil) => {
+    let ferdig = false;
+    const vent = typeof navigator !== 'undefined' && navigator.onLine === false ? 0 : ms;
+    const timer = setTimeout(() => { if (!ferdig) { ferdig = true; ok({ iKo: true }); } }, vent);
+    skriving.then(
+      () => { if (!ferdig) { ferdig = true; clearTimeout(timer); ok({ iKo: false }); } },
+      e => {
+        if (!ferdig) { ferdig = true; clearTimeout(timer); feil(e); return; }
+        console.error('[Firebase] Skriving feilet etter at den ble lagt i kø:', e);
+        if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('rp-skrivefeil', { detail: e }));
+      },
+    );
+  });
+}
 
 /** Firestore tillater maks 500 skrivinger per batch. Deler opp automatisk. */
 export async function skrivIBolker(operasjoner) {

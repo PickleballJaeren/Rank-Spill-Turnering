@@ -10,7 +10,7 @@ import { erAdmin } from './felles-admin.js';
 import { topp, adminKnapp, kampKort, nivaaFaner, standardHandlinger, tom, boks } from './felles-visning.js';
 import { formatHjelp } from './regel-kampformat.js';
 import { RUNDER, kildeTekst, modusTekst, modusValg } from './regel-sluttspill.js';
-import { sluttData, lagMap, spillerMap, lagTekst } from './utregning.js';
+import { sluttData, lagMap, spillerMap, lagTekst, kampStatus } from './utregning.js';
 import { byttSluttspillModus } from './drift-turnering.js';
 
 const el = () => document.getElementById('skjerm-sluttspill');
@@ -77,7 +77,7 @@ function tegn(params = {}) {
     ? `<div class="etikett">Sluttresultat</div><div class="kort"><div class="kort-innhold">${rangeringHtml(s.rangering.flatMap(r => r.lagIds.map(id => ({ plass: r.plass, tekst: `<span class="kode">${esc(kodeNavn(id))}</span> ${esc(lagTekst(d, id, lm, sm))}` }))))}</div></div>`
     : '';
 
-  const kanBytte = erAdmin() && modusValg(s.grupper.antallLag).length > 1 && [...s.perKode.values()].every(k => k.status === 'planlagt');
+  const kanBytte = erAdmin() && modusValg(s.grupper.antallLag).length > 1 && [...s.perKode.values()].every(k => kampStatus(k) === 'planlagt');
 
   rot.innerHTML = `${hode}
     <div class="scroll-omrade">

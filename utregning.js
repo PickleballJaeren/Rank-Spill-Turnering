@@ -6,7 +6,7 @@
 
 import { kortNavn } from './felles-hjelpere.js';
 import { kvalTabell, gruppeTabell } from './regel-rangering.js';
-import { oppsett, losOpp, sluttrangering } from './regel-sluttspill.js';
+import { oppsett, losOpp, sluttrangering, etterfolgere } from './regel-sluttspill.js';
 import { antallKamper } from './regel-gruppespill.js';
 import { kamperPerSpiller, kamperPerSpillerGrupper } from './regel-kvalifisering.js';
 
@@ -20,6 +20,36 @@ export const FASER = [
 
 export function faseNavn(fase) {
   return FASER.find(f => f.id === fase)?.navn ?? '';
+}
+
+// ── Husk utregninger til dataene endres ──
+// Når noe endres i databasen, kommer det nye lister/objekter, så det
+// holder å sammenligne referansene.
+const TOM = [];
+const minne = new WeakMap();
+function husk(d, nokkel, regnUt) {
+  const kamper = d.kamper ?? TOM;
+  let m = minne.get(kamper);
+  if (!m || m.t !== d.turnering || m.lag !== d.lag) {
+    m = { t: d.turnering, lag: d.lag, verdier: new Map() };
+    minne.set(kamper, m);
+  }
+  if (!m.verdier.has(nokkel)) m.verdier.set(nokkel, regnUt());
+  return m.verdier.get(nokkel);
+}
+
+// ── Kampstatus ──
+
+/**
+ * Status for en kamp: 'planlagt' | 'venter' | 'godkjent'.
+ * I databasen lagres bare 'godkjent'. «Venter» betyr at noen har sendt inn
+ * et resultat som ikke er godkjent ennå. Slik kan ikke en sen innsending
+ * gjøre en godkjent kamp ugodkjent igjen.
+ */
+export function kampStatus(k) {
+  if (k?.status === 'godkjent') return 'godkjent';
+  if (k?.status === 'venter' || k?.forslag?.length) return 'venter';
+  return 'planlagt';
 }
 
 // ── Spillere og lag ──
@@ -86,15 +116,28 @@ export function brukSnitt(d) {
   return !kamperPerSpiller(sp.length, t.innstillinger?.baner ?? 6, runder).likt;
 }
 
+/**
+ * Kvalifiseringstabellen.
+ * Når kvalifiseringen er avsluttet, vises spillerne i rekkefølgen som ble
+ * lagret da (den lagene ble satt sammen fra), så tabellen ikke endrer seg
+ * i ettertid.
+ */
 export function kvalResultat(d) {
   const t = d.turnering;
-  return kvalTabell({
+  const res = kvalTabell({
     spillere: kvalSpillere(d),
     kamper: kvalKamper(d).filter(k => k.status === 'godkjent' && k.resultat),
     format: t?.innstillinger?.kvalFormat,
     snitt: brukSnitt(d),
     lodd: t?.lodd ?? {},
   });
+  const rek = t?.rekkefolge;
+  if (t && t.fase !== 'kvalifisering' && rek?.length) {
+    const pos = new Map(rek.map((id, i) => [id, i]));
+    res.rader = [...res.rader].sort((a, b) => (pos.get(a.id) ?? 1e6) - (pos.get(b.id) ?? 1e6));
+    res.uavklart = [];
+  }
+  return res;
 }
 
 /** Hvor mange kvalifiseringsspillere som går til nivå 1. */
@@ -108,13 +151,13 @@ export function antallRunder(d) {
   return Math.max(d.turnering?.innstillinger?.runder ?? 0, ...kvalKamper(d).map(k => k.runde));
 }
 
-/** Status for én runde: { kamper, ferdige, innsendt, godkjent } */
+/** Status for én runde: { kamper, innsendt, godkjent } */
 export function rundeStatus(d, runde) {
   const ks = kvalKamper(d).filter(k => k.runde === runde);
   return {
     kamper: ks,
-    innsendt: ks.filter(k => k.status !== 'planlagt').length,
-    godkjent: ks.filter(k => k.status === 'godkjent').length,
+    innsendt: ks.filter(k => kampStatus(k) !== 'planlagt').length,
+    godkjent: ks.filter(k => kampStatus(k) === 'godkjent').length,
   };
 }
 
@@ -122,22 +165,24 @@ export function rundeStatus(d, runde) {
 
 /** Alt om gruppene i ett nivå. */
 export function gruppeData(d, nivaa) {
-  const lm = lagMap(d);
-  const lagINivaa = (d.lag ?? []).filter(l => l.nivaa === nivaa);
-  const ut = {};
-  for (const g of [1, 2]) {
-    const lag = lagINivaa.filter(l => l.gruppe === g).sort((a, b) => String(a.kode).localeCompare(String(b.kode)));
-    const kamper = (d.kamper ?? []).filter(k => k.fase === 'gruppe' && k.nivaa === nivaa && k.gruppe === g)
-      .sort((a, b) => (a.runde ?? 0) - (b.runde ?? 0));
-    const tabell = gruppeTabell({ lag, kamper: kamper.filter(k => k.status === 'godkjent'), lodd: d.turnering?.lodd ?? {} });
-    const ferdig = lag.length > 1 && kamper.length === antallKamper(lag.length) && kamper.every(k => k.status === 'godkjent');
-    ut[g] = { lag, kamper, tabell, ferdig };
-  }
-  ut.ferdig = ut[1].ferdig && ut[2].ferdig;
-  ut.uavklart = [...ut[1].tabell.uavklart, ...ut[2].tabell.uavklart];
-  ut.antallLag = lagINivaa.length;
-  ut.lm = lm;
-  return ut;
+  return husk(d, `gruppe${nivaa}`, () => {
+    const lm = lagMap(d);
+    const lagINivaa = (d.lag ?? []).filter(l => l.nivaa === nivaa);
+    const ut = {};
+    for (const g of [1, 2]) {
+      const lag = lagINivaa.filter(l => l.gruppe === g).sort((a, b) => String(a.kode).localeCompare(String(b.kode)));
+      const kamper = (d.kamper ?? []).filter(k => k.fase === 'gruppe' && k.nivaa === nivaa && k.gruppe === g)
+        .sort((a, b) => (a.runde ?? 0) - (b.runde ?? 0));
+      const tabell = gruppeTabell({ lag, kamper: kamper.filter(k => k.status === 'godkjent'), lodd: d.turnering?.lodd ?? {} });
+      const ferdig = lag.length > 1 && kamper.length === antallKamper(lag.length) && kamper.every(k => k.status === 'godkjent');
+      ut[g] = { lag, kamper, tabell, ferdig };
+    }
+    ut.ferdig = ut[1].ferdig && ut[2].ferdig;
+    ut.uavklart = [...ut[1].tabell.uavklart, ...ut[2].tabell.uavklart];
+    ut.antallLag = lagINivaa.length;
+    ut.lm = lm;
+    return ut;
+  });
 }
 
 // ── Sluttspill ──
@@ -146,25 +191,32 @@ export function gruppeData(d, nivaa) {
 export function sluttData(d, nivaa) {
   const s = d.turnering?.sluttspill?.[nivaa];
   if (!s) return null;
-  const grupper = gruppeData(d, nivaa);
-  const opps = oppsett(grupper.antallLag, s.modus);
-  const plasser = {
-    1: grupper[1].tabell.rader.map(r => r.id),
-    2: grupper[2].tabell.rader.map(r => r.id),
-  };
-  const kamper = (d.kamper ?? []).filter(k => k.fase === 'slutt' && k.nivaa === nivaa);
-  const perKode = new Map(kamper.map(k => [k.kode, k]));
-  const resultater = {};
-  for (const k of kamper) if (k.status === 'godkjent' && k.resultat) resultater[k.kode] = k.resultat;
-  const los = losOpp(opps, plasser, resultater);
-  const rangering = sluttrangering(opps, plasser, resultater);
-  return { modus: s.modus, oppsett: opps, plasser, perKode, los, rangering, grupper };
+  return husk(d, `slutt${nivaa}`, () => {
+    const grupper = gruppeData(d, nivaa);
+    const opps = oppsett(grupper.antallLag, s.modus);
+    const plasser = {
+      1: grupper[1].tabell.rader.map(r => r.id),
+      2: grupper[2].tabell.rader.map(r => r.id),
+    };
+    const kamper = (d.kamper ?? []).filter(k => k.fase === 'slutt' && k.nivaa === nivaa);
+    const perKode = new Map(kamper.map(k => [k.kode, k]));
+    const resultater = {};
+    const faste = {};
+    for (const k of kamper) {
+      if (k.status !== 'godkjent' || !k.resultat) continue;
+      resultater[k.kode] = k.resultat;
+      if (k.lag1Id && k.lag2Id) faste[k.kode] = { a: k.lag1Id, b: k.lag2Id };
+    }
+    const los = losOpp(opps, plasser, resultater, faste);
+    const rangering = sluttrangering(opps, plasser, resultater, faste);
+    return { modus: s.modus, oppsett: opps, plasser, perKode, los, rangering, grupper };
+  });
 }
 
 // ── Godkjenning og «min kamp» ──
 
 export function venterGodkjenning(d) {
-  return (d.kamper ?? []).filter(k => k.status === 'venter');
+  return (d.kamper ?? []).filter(k => kampStatus(k) === 'venter');
 }
 
 /** Lagene i en kamp som lister av spiller-ids: [[a,b],[c,d]] */
@@ -209,6 +261,72 @@ export function kampFormat(d, k) {
 }
 
 /**
+ * Kan et godkjent resultat rettes?
+ *   ny: { p1, p2 } – det nye resultatet, hvis det er kjent
+ * → { ok: true, merknad? } | { ok: false, grunn }
+ */
+export function kanRettes(d, k, ny = null) {
+  const t = d.turnering;
+  if (!t || kampStatus(k) !== 'godkjent') return { ok: true };
+  if (k.fase === 'kval' && t.fase !== 'kvalifisering') {
+    return { ok: false, grunn: 'Kvalifiseringen er avsluttet, og lagene er satt sammen ut fra tabellen. Resultatet kan ikke rettes nå.' };
+  }
+  if (k.fase === 'gruppe' && t.sluttspill?.[k.nivaa]) {
+    return { ok: false, grunn: `Sluttspillet i nivå ${k.nivaa} har startet, så gruppespillet er låst.` };
+  }
+  if (k.fase === 'slutt') {
+    const s = sluttData(d, k.nivaa);
+    const senere = s ? etterfolgere(s.oppsett, k.kode).filter(x => {
+      const doc = s.perKode.get(x.kode);
+      return doc && kampStatus(doc) !== 'planlagt';
+    }) : [];
+    if (!senere.length) return { ok: true };
+    const navnene = senere.map(x => x.navn).join(' og ');
+    if (!ny) return { ok: true, merknad: `${navnene} har allerede resultat. Du kan rette poengene, men ikke hvem som vant.` };
+    const sammeVinner = k.resultat && (ny.p1 > ny.p2) === (k.resultat.p1 > k.resultat.p2);
+    if (!sammeVinner) return { ok: false, grunn: `${navnene} har allerede resultat, så vinneren kan ikke endres.` };
+  }
+  return { ok: true };
+}
+
+// ── Baner i gruppespill og sluttspill ──
+
+/** Kamper som spilles nå (satt på bane, ikke sendt inn). */
+export function kamperPaBane(d) {
+  return (d.kamper ?? []).filter(k => k.fase !== 'kval' && k.igang && k.bane && kampStatus(k) === 'planlagt');
+}
+
+/** Hver bane med kampen som spilles der: [{ bane, kamp | null }] */
+export function banerOversikt(d) {
+  const antall = d.turnering?.innstillinger?.baner ?? 0;
+  const pa = kamperPaBane(d);
+  return Array.from({ length: antall }, (_, i) => ({ bane: i + 1, kamp: pa.find(k => k.bane === i + 1) ?? null }));
+}
+
+/**
+ * Kamper som kan settes på bane nå, i rekkefølge: gruppespill før sluttspill,
+ * tidlige runder først. Et lag står bare én gang, og lag som spiller nå er ikke med.
+ */
+export function nesteKamper(d) {
+  const opptatt = new Set(kamperPaBane(d).flatMap(k => kampLagIds(d, k)));
+  const kandidater = (d.kamper ?? [])
+    .filter(k => (k.fase === 'gruppe' || k.fase === 'slutt') && kampStatus(k) === 'planlagt' && !k.igang)
+    .map(k => ({ k, ids: kampLagIds(d, k) }))
+    .filter(x => x.ids[0] && x.ids[1])
+    .sort((a, b) => (a.k.fase === 'gruppe' ? 0 : 1) - (b.k.fase === 'gruppe' ? 0 : 1)
+      || (a.k.runde ?? a.k.rekkefolge ?? 0) - (b.k.runde ?? b.k.rekkefolge ?? 0)
+      || (a.k.nivaa ?? 0) - (b.k.nivaa ?? 0)
+      || (a.k.gruppe ?? 0) - (b.k.gruppe ?? 0));
+  const ut = [];
+  for (const x of kandidater) {
+    if (x.ids.some(id => opptatt.has(id))) continue;
+    ut.push(x.k);
+    x.ids.forEach(id => opptatt.add(id));
+  }
+  return ut;
+}
+
+/**
  * Spillerens neste kamp (eller pause) i fasen som pågår.
  * → { kamp } | { pause: runde } | null
  */
@@ -230,7 +348,8 @@ export function minNeste(d, meg) {
   const mineLag = (d.lag ?? []).filter(l => l.spillere.includes(meg)).map(l => l.id);
   if (!mineLag.length) return null;
   const kandidater = (d.kamper ?? []).filter(k => (k.fase === 'gruppe' || k.fase === 'slutt') && k.status !== 'godkjent');
-  for (const k of kandidater.sort((a, b) => (a.fase === 'gruppe' ? 0 : 1) - (b.fase === 'gruppe' ? 0 : 1) || (a.runde ?? 0) - (b.runde ?? 0))) {
+  const rekkefolge = k => (k.igang ? 0 : 1) * 10 + (k.fase === 'gruppe' ? 0 : 1);
+  for (const k of kandidater.sort((a, b) => rekkefolge(a) - rekkefolge(b) || (a.runde ?? a.rekkefolge ?? 0) - (b.runde ?? b.rekkefolge ?? 0))) {
     const [a, b] = kampLagIds(d, k);
     if (a && b && (mineLag.includes(a) || mineLag.includes(b))) return { kamp: k };
   }

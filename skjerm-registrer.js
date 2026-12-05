@@ -1,6 +1,9 @@
 // ════════════════════════════════════════════════════════
 // skjerm-registrer.js — registrere resultat for én kamp
 // Spillere sender inn (venter godkjenning). Admin godkjenner direkte.
+// Når én spiller fra hvert lag har sendt inn det samme, godkjennes det automatisk.
+// Skjermen tegnes på nytt når data endres, så man ser det med en gang
+// hvis kampen blir godkjent mens man står her.
 // ════════════════════════════════════════════════════════
 
 import { tilstand, megId } from './tilstand.js';
@@ -11,8 +14,8 @@ import { erAdmin, krevAdmin } from './felles-admin.js';
 import { topp, standardHandlinger, tom, boks } from './felles-visning.js';
 import { poengvelgerHtml, velgTall } from './felles-poengvelger.js';
 import { validerResultat, formatHjelp } from './regel-kampformat.js';
-import { sendForslag, godkjenn } from './data-kamper.js';
-import { kampSpillere, kampSted, kampFormat, parTekst, spillerMap } from './utregning.js';
+import { sendInnResultat, godkjennKamp } from './drift-turnering.js';
+import { kampSpillere, kampSted, kampFormat, parTekst, spillerMap, kampStatus, kanRettes } from './utregning.js';
 
 const el = () => document.getElementById('skjerm-registrer');
 let koblet = false;
@@ -71,8 +74,10 @@ function tegn(params = {}) {
     return;
   }
 
-  const godkjent = k.status === 'godkjent';
-  if (godkjent && !overskriv) {
+  const godkjent = kampStatus(k) === 'godkjent';
+  const rett = kanRettes(d, k);
+  if (godkjent && (!overskriv || !rett.ok)) {
+    overskriv = false;
     const r = k.resultat;
     rot.innerHTML = `${hode}
       <div class="scroll-omrade">
@@ -81,10 +86,16 @@ function tegn(params = {}) {
           <div class="lag-linje"><span class="${r.p1 > r.p2 ? 'vinner' : ''}">${esc(navn[0])}</span><span class="score gronn">${r.p1}</span></div>
           <div class="lag-linje"><span class="${r.p2 > r.p1 ? 'vinner' : ''}">${esc(navn[1])}</span><span class="score gronn">${r.p2}</span></div>
         </div></div>
-        <button type="button" class="knapp knapp-omriss" data-h="overskriv">${ikon('blyant', 18)} Rett resultatet (admin)</button>
+        ${rett.ok
+          ? `<button type="button" class="knapp knapp-omriss" data-h="overskriv">${ikon('blyant', 18)} Rett resultatet (admin)</button>`
+          : `<div class="hjelp">${esc(rett.grunn)}</div>`}
+        <button type="button" class="knapp knapp-omriss" data-h="tilbake" style="margin-top:10px">← Tilbake</button>
       </div>`;
     return;
   }
+  const meg = megId();
+  const erMed = !!meg && [...l1, ...l2].includes(meg);
+  const paBane = k.fase !== 'kval' && k.igang && k.bane && kampStatus(k) === 'planlagt';
 
   const forslag = ulikeForslag(k);
   const forslagHtml = admin && forslag.length ? `
@@ -103,13 +114,19 @@ function tegn(params = {}) {
   const klar = valgt.p1 !== null && valgt.p2 !== null;
   const knappTekst = admin ? `Godkjenn ${klar ? `${valgt.p1} – ${valgt.p2}` : ''}` : `Send inn ${klar ? `${valgt.p1} – ${valgt.p2}` : ''}`;
 
+  const infoSpiller = erMed
+    ? 'Når én spiller fra hvert lag har sendt inn samme resultat, godkjennes det automatisk. Ellers godkjenner admin.'
+    : 'Resultatet sendes til admin og teller i tabellen når det er godkjent. Velg deg selv på hjem-skjermen, så kan resultatet godkjennes automatisk når begge lag er enige.';
+
   rot.innerHTML = `${hode}
     <div class="scroll-omrade">
+      ${paBane ? boks(`Spilles nå på bane ${k.bane}.`, 'info') : ''}
+      ${overskriv && rett.merknad ? boks(esc(rett.merknad), 'advarsel') : ''}
       <div class="poeng-tips">${esc(formatHjelp(format))}</div>
       ${forslagHtml}
       ${poengvelgerHtml({ format, valgt, navn })}
       ${klar && !sjekk.ok ? `<div class="feil-boks vis">${esc(sjekk.feil)}</div>` : ''}
-      ${!admin ? boks('Resultatet sendes til admin. Det teller i tabellen når det er godkjent.', 'advarsel') : ''}
+      ${!admin ? boks(infoSpiller, 'advarsel') : ''}
       <button type="button" class="knapp knapp-gronn" data-h="send" ${!klar || !sjekk.ok || lagrer ? 'disabled' : ''}>${lagrer ? 'Lagrer…' : knappTekst}</button>
       <button type="button" class="knapp knapp-omriss" data-h="tilbake" style="margin-top:10px">← Tilbake</button>
     </div>`;
@@ -121,17 +138,24 @@ async function lagre(p1, p2) {
   if (!k || lagrer) return;
   const sjekk = validerResultat(kampFormat(d, k), p1, p2);
   if (!sjekk.ok) return toast(sjekk.feil, 'advarsel');
+  const admin = erAdmin();
+  if (admin) {
+    const rett = kanRettes(d, k, { p1, p2 });
+    if (!rett.ok) return toast(rett.grunn, 'advarsel');
+  } else if (kampStatus(k) === 'godkjent') {
+    return toast('Kampen er allerede godkjent.', 'advarsel');
+  }
   lagrer = true; tegn();
   try {
-    if (erAdmin()) {
-      await godkjenn(d.turnering.id, k.id, { p1, p2 });
-      toast(`Godkjent ${p1} – ${p2}`);
+    let melding, r;
+    if (admin) {
+      r = await godkjennKamp(d, k, { p1, p2 });
+      melding = `Godkjent ${p1} – ${p2}`;
     } else {
-      const meg = megId();
-      const av = meg ? (d.spillere.find(s => s.id === meg)?.navn ?? 'Ukjent') : 'Ukjent';
-      await sendForslag(d.turnering.id, k.id, { p1, p2, av });
-      toast('Sendt til godkjenning');
+      r = await sendInnResultat(d, k, { p1, p2, meg: megId() });
+      melding = r.godkjent ? `Begge lag har sendt inn ${p1} – ${p2}. Godkjent!` : 'Sendt til godkjenning';
     }
+    toast(r.iKo ? `${melding} · sendes når du er på nett` : melding);
     lagrer = false;
     kampId = null;
     tilbake();
@@ -160,4 +184,4 @@ const handlinger = {
   tilbake: () => { kampId = null; tilbake(); },
 };
 
-registrerSkjerm('registrer', { tegn, live: false, meny: 'kamper' });
+registrerSkjerm('registrer', { tegn, meny: 'kamper' });

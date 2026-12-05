@@ -46,6 +46,35 @@ export function autoPoeng(f, poeng) {
   return rest >= 0 ? rest : null;
 }
 
+/**
+ * Foreslår det andre lagets poeng når ett tall er valgt (format «til»).
+ *   Under 11 → taperen; vinneren fikk 11 (eller 2 mer ved 10).
+ *   Over 11 (under maks) → vinneren; taperen fikk 2 mindre.
+ *   Nøyaktig 11 eller maks → kan ikke vite, gir null.
+ */
+export function foreslaMotpoeng(f, tall) {
+  if (f?.type !== 'til' || tall === null || tall === undefined) return null;
+  const t = Number(tall);
+  if (!Number.isInteger(t) || t < 0) return null;
+  if (t < f.til) return Math.min(f.maks, Math.max(f.til, t + 2));
+  if (t > f.til && t < f.maks) return t - 2;
+  return null;
+}
+
+/**
+ * Skal et innsendt resultat godkjennes automatisk?
+ * Ja når en spiller fra det andre laget allerede har sendt inn nøyaktig samme resultat.
+ *   tidligere: forslag som ligger på kampen [{ p1, p2, avId }]
+ *   nytt:      { p1, p2, avId }
+ *   lag1, lag2: spiller-ids
+ */
+export function skalAutoGodkjennes(tidligere, nytt, lag1, lag2) {
+  const side = id => (!id ? 0 : lag1.includes(id) ? 1 : lag2.includes(id) ? 2 : 0);
+  const s = side(nytt?.avId);
+  if (!s) return false;
+  return (tidligere ?? []).some(f => f.p1 === nytt.p1 && f.p2 === nytt.p2 && side(f.avId) === 3 - s);
+}
+
 /** Sjekker om et format er gyldig satt opp. */
 export function erGyldigFormat(f) {
   if (!f) return false;

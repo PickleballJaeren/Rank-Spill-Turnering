@@ -170,8 +170,8 @@ input[type="date"].tekstfelt { color-scheme: dark; }
 .tabell { background: var(--navy2); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; margin-bottom: 8px; }
 .tabell-rad { display: grid; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border-bottom: 1px solid var(--border); font-size: 15px; }
 .tabell-rad:last-child { border-bottom: none; }
-.tabell-5 .tabell-rad { grid-template-columns: 28px minmax(0,1fr) 26px 44px 44px 26px; }
-.tabell-4 .tabell-rad { grid-template-columns: 28px minmax(0,1fr) 26px 44px 26px; }
+.tabell-5 .tabell-rad { grid-template-columns: 28px minmax(0,1fr) 26px 26px 44px 44px; }
+.tabell-4 .tabell-rad { grid-template-columns: 28px minmax(0,1fr) 26px 26px 44px; }
 .tabell-gruppe .tabell-rad { grid-template-columns: 26px minmax(0,1fr) 26px 26px 40px; }
 .tabell-hode { min-height: 32px; font-size: 12px; color: var(--muted2); text-transform: uppercase; letter-spacing: 1px; }
 .tabell-hode span:nth-child(n+3) { text-align: right; }
@@ -225,6 +225,13 @@ input[type="date"].tekstfelt { color-scheme: dark; }
 .godkjenn-kort .kamp-kort { border: none; border-radius: 0; }
 .godkjenn-knapper { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 14px 14px; }
 .dempet-hvit { opacity: .8; font-weight: 400; }
+.bane-rad { display: flex; align-items: center; gap: 12px; background: var(--navy3); border: 1px solid rgba(37,99,235,.35); border-radius: 12px; padding: 10px 12px; min-height: 56px; }
+.bane-rad.ledig { border-color: var(--border2); background: var(--navy2); }
+.bane-nr { width: 34px; height: 34px; border-radius: 9px; background: rgba(37,99,235,.18); color: var(--accent2); font-family: var(--tittel); font-size: 22px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.bane-rad.ledig .bane-nr { background: rgba(34,197,94,.12); color: var(--green2); }
+.bane-info { flex: 1; min-width: 0; }
+.bane-info strong { display: block; font-size: 15px; font-weight: 600; }
+.pill-na { animation: puls 1.5s ease-in-out infinite; }
 
 /* ── Modal (ark nederst) ── */
 .modal-bakgrunn { position: fixed; inset: 0; background: rgba(3,9,18,.88); z-index: 500; display: flex; align-items: flex-end; justify-content: center; animation: inn .2s ease both; }
