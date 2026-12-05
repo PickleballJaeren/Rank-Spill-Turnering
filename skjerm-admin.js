@@ -11,6 +11,7 @@ import { topp, standardHandlinger, kampKort, tom, boks } from './felles-visning.
 import { TIL_11, TIL_15, formatTekst } from './regel-kampformat.js';
 import { modusTekst } from './regel-sluttspill.js';
 import { godkjenn } from './data-kamper.js';
+import { visDeling } from './felles-deling.js';
 import {
   venterGodkjenning, kvalSpillere, kvalResultat, spillerMap, faseNavn, kampSted, antallRunder, gruppeData, kvalGrupper,
 } from './utregning.js';
@@ -115,6 +116,7 @@ function tegn() {
       if (turneringFerdig(d)) turnering += meny('avsluttTurnering', 'hake', 'Avslutt turneringen', 'Resultatet lagres i arkivet', { klasse: 'gronn' });
     }
     if (t.fase === 'ferdig') turnering = meny('nyTurnering', 'pluss', 'Ny turnering', 'Denne turneringen er ferdig');
+    if (t.fase !== 'ferdig' && !turneringFerdig(d)) turnering += meny('avsluttNa', 'advarsel', 'Avslutt turneringen nå', 'Kamper som mangler blir ikke spilt', { klasse: 'rod' });
     if (t.fase !== 'ferdig') turnering += meny('format', 'klokke', 'Kampformat', `Gruppespill: ${formatTekst(t.innstillinger?.gruppeFormat)} · Sluttspill: ${formatTekst(t.innstillinger?.sluttFormat)}`);
   }
 
@@ -123,8 +125,11 @@ function tegn() {
       ${t ? `<div class="etikett">Venter godkjenning · ${venterGodkjenning(d).length}</div>${godkjenningHtml(d)}` : ''}
       <div class="etikett" style="margin-top:6px">Turnering</div>
       <div class="stabel">${turnering}</div>
-      <div class="etikett" style="margin-top:6px">Enhet</div>
-      ${meny('loggUt', 'logUt', 'Logg ut av admin', 'PIN kreves neste gang')}
+      <div class="etikett" style="margin-top:6px">Deling og enhet</div>
+      <div class="stabel">
+        ${meny('delApp', 'personer', 'Del appen', 'QR-kode og lenke til spillerne')}
+        ${meny('loggUt', 'logUt', 'Logg ut av admin', 'PIN kreves neste gang')}
+      </div>
     </div>`;
 }
 
@@ -235,6 +240,17 @@ const handlinger = {
     }
     if (!modus) return toast('Sluttspill støttes for 6–8 lag.', 'advarsel');
     kjor('Kunne ikke starte sluttspillet', async () => { await startSluttspill(d, n, modus); naviger('sluttspill', { nivaa: n }); });
+  },
+  delApp: () => visDeling(),
+  avsluttNa: async () => {
+    const t = tilstand().turnering;
+    const ok = await bekreft({
+      tittel: 'Avslutte turneringen nå?',
+      tekst: `«${esc(t.navn)}» avsluttes under ${esc(faseNavn(t.fase).toLowerCase())} og flyttes til arkivet. Kamper som ikke er spilt, blir ikke spilt.<br><br><strong>Kan ikke angres.</strong>`,
+      ok: 'Avslutt nå',
+      fare: true,
+    });
+    if (ok) kjor('Kunne ikke avslutte', async () => { await avsluttTurnering(tilstand(), { tidlig: true }); toast('Turneringen er avsluttet'); naviger('arkiv'); });
   },
   avsluttTurnering: async () => {
     const ok = await bekreft({ tittel: 'Avslutte turneringen?', tekst: 'Resultatet lagres i arkivet.', ok: 'Avslutt' });

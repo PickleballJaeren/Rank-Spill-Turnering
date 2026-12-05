@@ -10,6 +10,7 @@ import { velg } from './felles-meldinger.js';
 import { kampKort, standardHandlinger, boks } from './felles-visning.js';
 import { FASER, faseNavn, minNeste, kvalSpillere, spillerMap, venterGodkjenning, antallRunder } from './utregning.js';
 import { kobleHandlinger } from './felles-hjelpere.js';
+import { visDeling } from './felles-deling.js';
 
 const el = () => document.getElementById('skjerm-hjem');
 let koblet = false;
@@ -120,12 +121,14 @@ function tegn() {
         <button type="button" class="hjem-nav-knapp" data-h="admin">${ikon('tannhjul', 24)}<span>Admin</span></button>
         <button type="button" class="hjem-nav-knapp" data-h="gaTil" data-til="arkiv">${ikon('arkiv', 24)}<span>Arkiv</span></button>
       </div>
+      ${erAdmin() ? `<button type="button" class="knapp knapp-omriss" data-h="delApp" style="margin-top:12px">${ikon('personer', 18)} Del appen (QR-kode og lenke)</button>` : ''}
     </div>`;
 }
 
 const handlinger = {
   ...standardHandlinger(),
   folg: () => naviger(kampSkjerm(tilstand().turnering?.fase)),
+  delApp: () => visDeling(),
   nyTurnering: async () => { if (await krevAdmin('Ny turnering')) naviger('ny-turnering'); },
   velgMeg: async () => {
     const d = tilstand();

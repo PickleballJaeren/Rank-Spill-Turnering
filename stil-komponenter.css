@@ -214,6 +214,12 @@ input[type="date"].tekstfelt { color-scheme: dark; }
 .meny-rad.lilla svg, .meny-rad.lilla strong { color: var(--lilla); }
 .meny-rad.gronn { border-color: rgba(34,197,94,.35); background: rgba(34,197,94,.08); }
 .meny-rad.gronn svg { color: var(--green2); }
+.meny-rad.rod { border-color: rgba(220,38,38,.35); background: rgba(220,38,38,.07); }
+.meny-rad.rod svg, .meny-rad.rod strong { color: var(--red2); }
+.qr-ramme { display: flex; justify-content: center; margin-bottom: 14px; }
+.qr-kode { background: #fff; border-radius: 14px; padding: 14px; width: 248px; height: 248px; display: flex; align-items: center; justify-content: center; }
+.qr-kode img, .qr-kode canvas { display: block; }
+.lenke-boks { background: var(--navy3); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; font-family: var(--mono); font-size: 13px; color: var(--muted2); word-break: break-all; }
 .godkjenn-kort { background: var(--navy2); border: 1px solid rgba(234,179,8,.35); border-radius: 14px; overflow: hidden; margin-bottom: 10px; }
 .godkjenn-kort.konflikt { border-color: rgba(234,88,12,.5); }
 .godkjenn-kort .kamp-kort { border: none; border-radius: 0; }

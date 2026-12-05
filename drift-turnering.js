@@ -219,8 +219,11 @@ export function turneringFerdig(d) {
   return [1, 2].every(n => sluttData(d, n)?.rangering);
 }
 
-/** Avslutter turneringen og lagrer resultatet for arkivet. */
-export async function avsluttTurnering(d) {
+/**
+ * Avslutter turneringen og lagrer resultatet for arkivet.
+ *   tidlig: true = avsluttes før alt er spilt. Kamper som mangler blir ikke spilt.
+ */
+export async function avsluttTurnering(d, { tidlig = false } = {}) {
   const t = d.turnering;
   const lm = lagMap(d), sm = spillerMap(d);
   const resultat = {};
@@ -228,7 +231,13 @@ export async function avsluttTurnering(d) {
     const s = sluttData(d, n);
     resultat[n] = (s?.rangering ?? []).flatMap(r => r.lagIds.map(id => ({ plass: r.plass, navn: parTekst(d, lm.get(id)?.spillere ?? [], sm) })));
   }
-  await oppdaterTurnering(t.id, { fase: 'ferdig', resultat });
+  await oppdaterTurnering(t.id, {
+    fase: 'ferdig',
+    resultat,
+    avbrutt: tidlig,
+    avsluttetIFase: t.fase,
+    avsluttet: Date.now(),
+  });
 }
 
 // ── Felles ──

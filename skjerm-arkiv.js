@@ -40,6 +40,7 @@ function dataFor(t) {
 }
 
 function vinnerTekst(t) {
+  if (t.avbrutt) return `Avsluttet under ${faseNavn(t.avsluttetIFase).toLowerCase()}`;
   const v = n => t.resultat?.[n]?.find(r => r.plass === 1)?.navn;
   return [v(1) ? `Nivå 1: ${v(1)}` : '', v(2) ? `Nivå 2: ${v(2)}` : ''].filter(Boolean).join(' · ');
 }
@@ -53,7 +54,7 @@ function detalj(t) {
   if (fane === 'resultat') {
     innhold = [1, 2].map(n => {
       const rader = (t.resultat?.[n] ?? []).map(r => ({ plass: r.plass, tekst: esc(r.navn) }));
-      return `<div class="under-etikett n${n}">Nivå ${n}</div>${rader.length ? rangeringHtml(rader) : '<div class="hjelp">Ikke ferdig</div>'}`;
+      return `<div class="under-etikett n${n}">Nivå ${n}</div>${rader.length ? rangeringHtml(rader) : `<div class="hjelp">${t.avbrutt ? 'Sluttspillet ble ikke ferdig' : 'Ikke ferdig'}</div>`}`;
     }).join('');
     if (d.lag?.length) {
       innhold += [1, 2].map(n => {

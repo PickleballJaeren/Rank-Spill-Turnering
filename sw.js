@@ -7,7 +7,7 @@
 // beskjeden «Ny versjon tilgjengelig».
 // ════════════════════════════════════════════════════════
 
-const VERSJON = 'rank-og-spill-v2';
+const VERSJON = 'rank-og-spill-v3';
 
 const FILER = [
   './', './index.html', './manifest.json',
@@ -15,7 +15,7 @@ const FILER = [
   './app.js', './config.js', './tilstand.js', './utregning.js', './drift-turnering.js',
   './data-firebase.js', './data-turneringer.js', './data-spillere.js', './data-kamper.js', './data-lag.js',
   './felles-hjelpere.js', './felles-meldinger.js', './felles-admin.js', './felles-navigasjon.js',
-  './felles-poengvelger.js', './felles-pwa.js', './felles-visning.js',
+  './felles-poengvelger.js', './felles-pwa.js', './felles-visning.js', './felles-deling.js', './qrcode.min.js',
   './regel-tilfeldig.js', './regel-kampformat.js', './regel-kvalifisering.js', './regel-rangering.js',
   './regel-nivaa.js', './regel-lag.js', './regel-gruppespill.js', './regel-sluttspill.js',
   './skjerm-hjem.js', './skjerm-ny-turnering.js', './skjerm-kvalifisering.js', './skjerm-registrer.js',
