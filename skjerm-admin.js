@@ -15,7 +15,7 @@ import { lenkeTilTurnering, lenkeTilStorskjerm } from './felles-valg.js';
 import { VISNINGER } from './utregning-storskjerm.js';
 import {
   venterGodkjenning, kvalSpillere, kvalResultat, spillerMap, faseNavn, kampSted, antallRunder, gruppeData, kvalGrupper,
-  banerOversikt, nesteKamper, kampLagIds, lagMap, lagTekst, gruppeRundeStatus,
+  banerOversikt, nesteKamper, kampForLedigeBaner, baneDelingTekst, baneTildelinger, pauseKrav, kampLagIds, lagMap, lagTekst, gruppeRundeStatus,
 } from './utregning.js';
 import { merkInnsending } from './drift-selvgaende.js';
 import {
@@ -69,9 +69,11 @@ function banerHtml(d) {
   const oversikt = banerOversikt(d);
   if (!oversikt.length) return '';
   const neste = nesteKamper(d);
+  const forslag = new Map(kampForLedigeBaner(d).map(x => [x.bane, x]));
+  const autoNa = new Set(baneTildelinger(d).map(x => x.bane));
+  const pause = pauseKrav(d);
   const lm = lagMap(d), sm = spillerMap(d);
   const lagene = k => kampLagIds(d, k).map(id => `${lm.get(id)?.kode ?? '?'} ${lagTekst(d, id, lm, sm)}`).join(' – ');
-  let i = 0;
   const rader = oversikt.map(b => {
     if (b.kamp) {
       return `
@@ -81,21 +83,28 @@ function banerHtml(d) {
           <button type="button" class="knapp-liten-omriss" data-h="fjernBane" data-id="${b.kamp.id}" ${opptatt ? 'disabled' : ''}>Ta av</button>
         </div>`;
     }
-    const k = neste[i++];
+    const x = forslag.get(b.bane);
+    const k = x?.kamp;
     return `
       <div class="bane-rad ledig">
         <span class="bane-nr">${b.bane}</span>
-        <span class="bane-info"><strong>Ledig</strong><span class="meny-under">${k ? `Neste: ${esc(kampSted(d, k))} · ${esc(lagene(k))}` : 'Ingen kamper er klare'}</span></span>
+        <span class="bane-info"><strong>Ledig${x?.laant ? ' · lånes ut' : ''}</strong><span class="meny-under">${k ? `Neste: ${esc(kampSted(d, k))} · ${esc(lagene(k))}${t.innstillinger?.autoBaner && pause && !autoNa.has(b.bane) ? ` · starter når lagene har hatt ${pause} min pause` : ''}` : 'Ingen kamper er klare'}</span></span>
         ${k ? `<button type="button" class="knapp-liten-gronn" data-h="settBane" data-id="${k.id}" data-bane="${b.bane}" ${opptatt ? 'disabled' : ''}>Start</button>` : ''}
       </div>`;
   }).join('');
-  const iKo = neste.length - i;
+  const iKo = neste.length - forslag.size;
   const auto = !!t.innstillinger?.autoBaner;
+  const deling = t.innstillinger?.baneDeling === 'nivaa';
+  const delingTekst = baneDelingTekst(d);
   return `
     <div class="etikett" style="margin-top:6px">Baner</div>
     <div class="stabel-tett">${rader}</div>
-    <div class="hjelp" style="margin:6px 0 8px">${iKo > 0 ? `${iKo} kamp${iKo > 1 ? 'er' : ''} til er klar${iKo > 1 ? 'e' : ''}. ` : ''}Banen blir ledig når resultatet er sendt inn.</div>
-    <div class="stabel">${meny('autoBaner', 'neste', `Fyll ledige baner automatisk · ${auto ? 'på' : 'av'}`, auto ? 'Neste kamp i køen settes på banen med en gang' : 'Du trykker «Start» for hver bane')}</div>`;
+    <div class="hjelp" style="margin:6px 0 8px">${iKo > 0 ? `${iKo} kamp${iKo > 1 ? 'er' : ''} til er klar${iKo > 1 ? 'e' : ''}. ` : ''}Banen blir ledig når resultatet er sendt inn. Lag som har ventet lengst, går først, og ingen settes rett på igjen så lenge andre kamper er klare.</div>
+    <div class="stabel">
+      ${meny('autoBaner', 'neste', `Fyll ledige baner automatisk · ${auto ? 'på' : 'av'}`, auto ? 'Neste kamp i køen settes på banen med en gang' : 'Du trykker «Start» for hver bane')}
+      ${meny('minPause', 'klokke', `Pause mellom kamper · ${pause ? `minst ${pause} min` : 'ingen krav'}`, pause ? 'Banen venter heller litt enn at et lag går rett på igjen' : 'Lag kan gå rett på igjen hvis ingen andre kamper er klare')}
+      ${meny('baneDeling', 'tabell', `Faste baner per nivå · ${deling ? 'på' : 'av'}`, deling ? (delingTekst || 'Bare ett nivå – alle baner brukes') + ' · ledige baner lånes ut' : 'Alle nivåer bruker alle baner')}
+    </div>`;
 }
 
 /** Rundene i kvalifiseringen: hvor hver gruppe er, og hvem som mangler resultat. */
@@ -255,6 +264,27 @@ const handlinger = {
     await endreFormat(d, 'autoRunde', pa);
     toast(pa ? 'Rundene starter automatisk' : 'Du starter rundene selv');
     if (pa) merkInnsending();
+  }),
+  minPause: async () => {
+    const naa = pauseKrav(tilstand());
+    const valg = await velg({
+      tittel: 'Pause mellom kamper',
+      tekst: 'Gjelder når ledige baner fylles automatisk. Du kan alltid starte en kamp selv med «Start».',
+      valg: [0, 3, 5].map(m => ({ tekst: m ? `Minst ${m} min` : 'Ingen krav', under: m === naa ? 'Brukes nå' : m === 3 ? 'Anbefalt' : '', verdi: String(m) })),
+    });
+    if (valg === null || Number(valg) === naa) return;
+    kjor('Kunne ikke endre', async () => {
+      await endreFormat(tilstand(), 'minPause', Number(valg));
+      toast(Number(valg) ? `Minst ${valg} min pause mellom kampene` : 'Ingen krav til pause');
+      merkInnsending();
+    });
+  },
+  baneDeling: () => kjor('Kunne ikke endre', async () => {
+    const d = tilstand();
+    const pa = d.turnering.innstillinger?.baneDeling !== 'nivaa';
+    await endreFormat(d, 'baneDeling', pa ? 'nivaa' : 'felles');
+    toast(pa ? 'Hvert nivå har faste baner' : 'Alle nivåer bruker alle baner');
+    merkInnsending();
   }),
   autoBaner: () => kjor('Kunne ikke endre', async () => {
     const d = tilstand();

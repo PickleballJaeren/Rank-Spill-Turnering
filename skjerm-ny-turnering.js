@@ -40,6 +40,8 @@ const nyttSkjema = () => ({
   kvalRangering: 'gruppeplass', // 'gruppeplass' | 'samlet'
   autoRunde: 'ja',       // neste runde starter av seg selv
   autoBaner: 'ja',       // ledige baner fylles av seg selv
+  baneDeling: 'felles',  // 'felles' | 'nivaa' (faste baner per nivå)
+  minPause: 3,           // minutter pause før et lag settes på igjen (0 = ingen krav)
 });
 let s = nyttSkjema();
 let valgtNavn = null;   // spiller som er valgt for bytte/flytting i gruppene
@@ -243,7 +245,17 @@ function tegn() {
         <div>
           <div class="config-etikett">Ledige baner i gruppespill og sluttspill</div>
           ${velger('autoBaner', s.autoBaner, [['ja', 'Fylles av seg selv'], ['nei', 'Admin starter kampene']])}
-          <div class="hjelp">${s.autoBaner === 'ja' ? 'Neste kamp i køen settes på banen så snart den er ledig.' : 'Admin trykker «Start» for hver bane.'}</div>
+          <div class="hjelp">${s.autoBaner === 'ja' ? 'Neste kamp i køen settes på banen så snart den er ledig.' : 'Admin trykker «Start» for hver bane.'} Lag som har ventet lengst, går først, og ingen settes rett på igjen så lenge andre kamper er klare.</div>
+        </div>
+        <div>
+          <div class="config-etikett">Pause mellom kamper</div>
+          ${velger('minPause', s.minPause, [[0, 'Ingen krav'], [3, '3 min'], [5, '5 min']])}
+          <div class="hjelp">${s.minPause ? `Ingen lag går rett fra en kamp til den neste. Banen venter heller til lagene har hatt ${s.minPause} minutter pause. Gjør turneringen litt lengre.` : 'Et lag kan gå rett på igjen hvis ingen andre kamper er klare.'}</div>
+        </div>
+        <div>
+          <div class="config-etikett">Baner per nivå</div>
+          ${velger('baneDeling', s.baneDeling, [['felles', 'Alle baner felles'], ['nivaa', 'Faste baner per nivå']])}
+          <div class="hjelp">${s.baneDeling === 'nivaa' ? 'Banene deles etter antall lag i hvert nivå. Har et nivå ingen kamp klar, lånes banen ut.' : 'Neste kamp går til første ledige bane, uansett nivå.'}</div>
         </div>
       </div></div>
 
@@ -266,7 +278,7 @@ const handlinger = {
   sett: e => {
     const f = e.dataset.felt;
     const v = e.dataset.v;
-    s[f] = ['sum', 'utenfraNivaa', 'utenfraGruppe'].includes(f) ? Number(v) : v;
+    s[f] = ['sum', 'utenfraNivaa', 'utenfraGruppe', 'minPause'].includes(f) ? Number(v) : v;
     if (f === 'utenfraNivaa') s.nivaa1 = null;
     tegn();
   },
@@ -336,6 +348,8 @@ const handlinger = {
             kvalRekkefolge: 'forskjell',
             autoRunde: s.autoRunde === 'ja',
             autoBaner: s.autoBaner === 'ja',
+            baneDeling: s.baneDeling,
+            minPause: s.minPause,
             runder: s.runder,
             nivaa1: nivaa1(),
             kvalFormat,

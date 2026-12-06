@@ -14,7 +14,7 @@ import { esc, medFortegn } from './felles-hjelpere.js';
 import { registrerSkjerm } from './felles-navigasjon.js';
 import { tegnQr } from './felles-deling.js';
 import { lenkeTilTurnering } from './felles-valg.js';
-import { brukSnitt, rangererEtterGruppeplass, kvalResultat, forskjellForst } from './utregning.js';
+import { brukSnitt, rangererEtterGruppeplass, kvalResultat, forskjellForst, baneNivaa, baneDelingTekst, nesteUthvilt } from './utregning.js';
 import { erSumFormat } from './regel-kampformat.js';
 import {
   visningerNa, faseTekst, kvalBaner, kvalTabellDelt, lagBaner, koen, fremdrift, gruppeTabeller,
@@ -154,6 +154,9 @@ function visBaner(d) {
   const fr = fremdrift(d);
   const kol = baner.length <= 6 ? 3 : 4;
   const rader = Math.max(1, Math.ceil(baner.length / kol));
+  const eier = baneNivaa(d);
+  const vekk = nesteUthvilt(d);
+  const kl = vekk ? new Date(vekk).toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit' }) : '';
   const kort = baner.map(b => b.kamp ? `
     <div class="ss-bane s-spiller ss-bane-lag">
       <div class="ss-bane-hode">
@@ -165,9 +168,9 @@ function visBaner(d) {
     <div class="ss-bane s-ledig ss-bane-lag">
       <div class="ss-bane-hode">
         <div class="ss-bane-nr">${b.bane}</div>
-        <div class="ss-bane-sted"><div class="ss-liten">Bane ${b.bane}</div><div>Ledig</div></div>
+        <div class="ss-bane-sted"><div class="ss-liten">Bane ${b.bane}</div><div${eier ? ` style="color: ${nivaaFarge(eier.get(b.bane))}"` : ''}>${eier ? `Ledig · nivå ${eier.get(b.bane)}` : 'Ledig'}</div></div>
       </div>
-      <div class="ss-lag ss-dempet"><div>${ko.length ? 'Neste kamp kommer straks' : 'Ingen kamp klar'}</div></div>
+      <div class="ss-lag ss-dempet"><div>${!ko.length ? 'Ingen kamp klar' : vekk ? `Pause for lagene · neste kamp ca. ${kl}` : 'Neste kamp kommer straks'}</div></div>
     </div>`).join('');
   const koHtml = ko.length ? ko.map((k, i) => `
     <div class="ss-ko-rad">
@@ -186,11 +189,11 @@ function visBaner(d) {
     </div>`).join('');
   return {
     tittel: 'Spilles nå',
-    under: t.innstillinger?.autoBaner ? 'Ledige baner får neste kamp i køen av seg selv' : 'Neste kamp settes på banen av admin',
+    under: baneDelingTekst(d) || (t.innstillinger?.autoBaner ? 'Ledige baner får neste kamp i køen av seg selv' : 'Neste kamp settes på banen av admin'),
     html: `<div class="ss-baner-side">
       <div class="ss-rutenett" style="grid-template-columns: repeat(${kol}, minmax(0, 1fr)); grid-template-rows: repeat(${rader}, minmax(0, 1fr))">${kort || melding('Ingen baner')}</div>
       <aside class="ss-side">
-        <div class="ss-kort ss-ko"><h2 class="ss-h2" style="color: #eab308">Neste på bane</h2><div class="ss-dempet ss-ko-under">Settes på første ledige bane</div>${koHtml}</div>
+        <div class="ss-kort ss-ko"><h2 class="ss-h2" style="color: #eab308">Neste på bane</h2><div class="ss-dempet ss-ko-under">${eier ? 'Settes på første ledige bane i sitt nivå' : 'Settes på første ledige bane'} · de som har ventet lengst først</div>${koHtml}</div>
         ${fr.length ? `<div class="ss-kort ss-fr"><div class="ss-etikett">Kamper spilt</div>${frHtml}</div>` : ''}
       </aside>
     </div>`,

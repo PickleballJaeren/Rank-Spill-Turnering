@@ -388,29 +388,75 @@ export function banerOversikt(d) {
   return Array.from({ length: antall }, (_, i) => ({ bane: i + 1, kamp: pa.find(k => k.bane === i + 1) ?? null }));
 }
 
+// ── Køen til banene ──
+//
+// Rekkefølgen i køen (nesteKamper):
+//   1. Kamper der begge lag har hatt pause (MIN_PAUSE) kommer først.
+//      Finnes det ingen slik kamp, brukes likevel den beste, så banen ikke står tom.
+//   2. Lagene som har ventet lengst til sammen (lag som ikke har spilt ennå, først).
+//   3. Like lenge: gruppespill før sluttspill, tidlig runde først, nivå, gruppe.
+// Gruppespill og sluttspill konkurrerer på like vilkår, så sluttspillet i ett
+// nivå ikke venter på at gruppespillet i det andre nivået blir ferdig.
+//
+// Faste baner per nivå (innstillinger.baneDeling = 'nivaa'):
+//   banene deles etter antall lag (6 baner, 8 + 7 lag → bane 1–3 og 4–6).
+//   Har et nivå ingen kamp klar, kan banen lånes av det andre nivået.
+
+/** Ønsket pause (minutter): lag med kortere pause kommer bakerst i køen. */
+export const MIN_PAUSE = 5;
+
 /**
- * Hvilke kamper som skal settes på hvilke ledige baner nå (når banene fylles av seg selv).
- * → [{ bane, kamp }]
+ * Krav til pause (minutter, innstillinger.minPause). 0 = ingen krav.
+ * Med krav står banen heller tom en liten stund enn at et lag går rett på igjen.
  */
-export function baneTildelinger(d) {
-  const t = d.turnering;
-  if (!t || !t.innstillinger?.autoBaner || (t.fase !== 'gruppespill' && t.fase !== 'sluttspill')) return [];
-  const ledige = banerOversikt(d).filter(b => !b.kamp).map(b => b.bane);
-  const neste = nesteKamper(d);
-  return ledige.slice(0, neste.length).map((bane, i) => ({ bane, kamp: neste[i] }));
+export function pauseKrav(d) {
+  return Number(d.turnering?.innstillinger?.minPause ?? 0) || 0;
+}
+
+/** Når en kamp ble ferdig (første innsending, ellers godkjenning), i ms – eller null. */
+function ferdigTid(k) {
+  const f = (k.forslag ?? []).map(x => x?.tid).filter(t => typeof t === 'number');
+  if (f.length) return Math.min(...f);
+  const g = k.godkjent;
+  if (typeof g === 'number') return g;
+  return g?.toMillis?.() ?? null;
+}
+
+/** Når hvert lag sist ble ferdig med en kamp. → Map(lagId → ms) */
+export function sistFerdig(d) {
+  const m = new Map();
+  for (const k of d.kamper ?? []) {
+    if ((k.fase !== 'gruppe' && k.fase !== 'slutt') || kampStatus(k) === 'planlagt') continue;
+    const t = ferdigTid(k);
+    if (t === null) continue;
+    for (const id of kampLagIds(d, k)) if (id && t > (m.get(id) ?? -Infinity)) m.set(id, t);
+  }
+  return m;
 }
 
 /**
- * Kamper som kan settes på bane nå, i rekkefølge: gruppespill før sluttspill,
- * tidlige runder først. Et lag står bare én gang, og lag som spiller nå er ikke med.
+ * Kamper som kan settes på bane nå, i den rekkefølgen de bør spilles.
+ * Et lag står bare én gang, og lag som spiller nå er ikke med.
+ *   naa: tidspunktet (ms) – kan settes i tester
  */
-export function nesteKamper(d) {
+export function nesteKamper(d, naa = Date.now(), { kravPause = false } = {}) {
   const opptatt = new Set(kamperPaBane(d).flatMap(k => kampLagIds(d, k)));
+  const sist = sistFerdig(d);
+  const ALDRI = 24 * 3600 * 1000;                      // lag som ikke har spilt: «ventet lenge»
+  const ventet = id => (sist.has(id) ? Math.max(0, naa - sist.get(id)) : ALDRI);
+  const krav = kravPause ? pauseKrav(d) * 60000 : 0;
   const kandidater = (d.kamper ?? [])
     .filter(k => (k.fase === 'gruppe' || k.fase === 'slutt') && kampStatus(k) === 'planlagt' && !k.igang)
     .map(k => ({ k, ids: kampLagIds(d, k) }))
     .filter(x => x.ids[0] && x.ids[1])
-    .sort((a, b) => (a.k.fase === 'gruppe' ? 0 : 1) - (b.k.fase === 'gruppe' ? 0 : 1)
+    .map(x => {
+      const v = x.ids.map(ventet);
+      return { ...x, kort: Math.min(...v), uthvilt: Math.min(...v) >= MIN_PAUSE * 60000 ? 1 : 0, sum: v[0] + v[1] };
+    })
+    .filter(x => x.kort >= krav)
+    .sort((a, b) => b.uthvilt - a.uthvilt
+      || b.sum - a.sum
+      || (a.k.fase === 'gruppe' ? 0 : 1) - (b.k.fase === 'gruppe' ? 0 : 1)
       || (a.k.runde ?? a.k.rekkefolge ?? 0) - (b.k.runde ?? b.k.rekkefolge ?? 0)
       || (a.k.nivaa ?? 0) - (b.k.nivaa ?? 0)
       || (a.k.gruppe ?? 0) - (b.k.gruppe ?? 0));
@@ -421,6 +467,83 @@ export function nesteKamper(d) {
     x.ids.forEach(id => opptatt.add(id));
   }
   return ut;
+}
+
+/**
+ * Hvilket nivå hver bane hører til når banene er delt per nivå.
+ * → Map(bane → nivå), eller null når køen er felles
+ */
+export function baneNivaa(d) {
+  const t = d.turnering;
+  if (t?.innstillinger?.baneDeling !== 'nivaa') return null;
+  const antall = t.innstillinger?.baner ?? 0;
+  const lag1 = (d.lag ?? []).filter(l => l.nivaa === 1).length;
+  const lag2 = (d.lag ?? []).filter(l => l.nivaa === 2).length;
+  if (!lag1 || !lag2 || antall < 2) return null;     // ett nivå: alle baner felles
+  const n1 = Math.min(antall - 1, Math.max(1, Math.round(antall * lag1 / (lag1 + lag2))));
+  return new Map(Array.from({ length: antall }, (_, i) => [i + 1, i < n1 ? 1 : 2]));
+}
+
+/** «Nivå 1: bane 1–3 · Nivå 2: bane 4–6», eller '' når køen er felles. */
+export function baneDelingTekst(d) {
+  const m = baneNivaa(d);
+  if (!m) return '';
+  return [1, 2].map(n => {
+    const b = [...m].filter(([, x]) => x === n).map(([bane]) => bane);
+    return `Nivå ${n}: bane ${b[0]}${b.length > 1 ? `–${b[b.length - 1]}` : ''}`;
+  }).join(' · ');
+}
+
+/**
+ * Hvilken kamp hver ledig bane bør få nå. Brukes både av den automatiske
+ * banefyllingen og av «Start»-knappene til admin. Kravet til pause gjelder bare
+ * den automatiske fyllingen (kravPause) – admin kan alltid starte en kamp.
+ * → [{ bane, kamp, laant }]  laant = banen lånes av det andre nivået
+ */
+export function kampForLedigeBaner(d, naa = Date.now(), { kravPause = false } = {}) {
+  const t = d.turnering;
+  if (!t || (t.fase !== 'gruppespill' && t.fase !== 'sluttspill')) return [];
+  const ko = nesteKamper(d, naa, { kravPause });
+  const eier = baneNivaa(d);
+  const ut = [];
+  const ta = k => ko.splice(ko.indexOf(k), 1);
+  const ledige = banerOversikt(d).filter(b => !b.kamp).map(b => b.bane);
+  // Først hvert nivås egne baner, så lån av det som er igjen
+  for (const bane of ledige) {
+    const n = eier?.get(bane);
+    const k = n ? ko.find(x => x.nivaa === n) : ko[0];
+    if (k) { ta(k); ut.push({ bane, kamp: k, laant: false }); }
+  }
+  for (const bane of ledige.filter(b => !ut.some(x => x.bane === b))) {
+    if (!ko.length) break;
+    ut.push({ bane, kamp: ko.shift(), laant: true });
+  }
+  return ut.sort((a, b) => a.bane - b.bane);
+}
+
+/**
+ * Hvilke kamper som skal settes på hvilke ledige baner nå (når banene fylles av seg selv).
+ * → [{ bane, kamp }]
+ */
+export function baneTildelinger(d, naa = Date.now()) {
+  if (!d.turnering?.innstillinger?.autoBaner) return [];
+  return kampForLedigeBaner(d, naa, { kravPause: true });
+}
+
+/**
+ * Når (ms) neste kamp får lov til å starte, når banen står ledig og venter på
+ * at et lag skal få pausen sin. null = ingen venter på pause.
+ * Brukes til å sjekke på nytt når pausen er over.
+ */
+export function nesteUthvilt(d, naa = Date.now()) {
+  const krav = pauseKrav(d) * 60000;
+  if (!krav || !d.turnering?.innstillinger?.autoBaner) return null;
+  if (!banerOversikt(d).some(b => !b.kamp)) return null;
+  const sist = sistFerdig(d);
+  const tider = nesteKamper(d, naa)
+    .map(k => Math.max(...kampLagIds(d, k).map(id => (sist.get(id) ?? -Infinity) + krav)))
+    .filter(t => t > naa);
+  return tider.length ? Math.min(...tider) : null;
 }
 
 /**

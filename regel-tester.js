@@ -14,7 +14,7 @@ import { oppsett, losOpp, sluttrangering, etterfolgere } from './regel-sluttspil
 import { lagRng } from './regel-tilfeldig.js';
 import { velgTall } from './felles-poengvelger.js';
 import { visningerNa, kvalBaner, kvalTabellDelt, sluttKolonner, pall, sisteResultater, lagBaner } from './utregning-storskjerm.js';
-import { kampStatus, venterGodkjenning, rundeStatus, kvalResultat, sluttData, kanRettes, nesteKamper, banerOversikt, gruppeRundeStatus, grupperKlareForNesteRunde, baneTildelinger, minNeste, rundeSpennTekst } from './utregning.js';
+import { kampForLedigeBaner, baneNivaa, nesteUthvilt, kampStatus, venterGodkjenning, rundeStatus, kvalResultat, sluttData, kanRettes, nesteKamper, banerOversikt, gruppeRundeStatus, grupperKlareForNesteRunde, baneTildelinger, minNeste, rundeSpennTekst } from './utregning.js';
 
 export function kjorTester(logg = console.log) {
   let ok = 0, feil = 0;
@@ -510,6 +510,88 @@ export function kjorTester(logg = console.log) {
     lik(baneTildelinger(d).map(x => `${x.bane}:${x.kamp.kode}`), ['1:K1', '2:K2', '3:K3']);
     d.kamper = d.kamper.map(k => (k.kode === 'K1' ? { ...k, bane: 1, igang: true } : k));
     lik(baneTildelinger(d).map(x => `${x.bane}:${x.kamp.kode}`), ['2:K2', '3:K3']);
+  });
+
+  // ── Køen til banene ──
+  const koTurnering = () => {
+    // Nivå 1: én gruppe à 4 (a1–a4), nivå 2: én gruppe à 4 (b1–b4)
+    const lag = [];
+    for (const [n, p] of [[1, 'a'], [2, 'b']]) for (let i = 1; i <= 4; i++) lag.push({ id: `${p}${i}`, nivaa: n, gruppe: 1, kode: `${p}${i}`, spillere: [`${p}${i}x`, `${p}${i}y`] });
+    const kamper = [];
+    for (const [n, p] of [[1, 'a'], [2, 'b']]) {
+      for (const k of alleMotAlle([1, 2, 3, 4].map(i => `${p}${i}`))) kamper.push({ id: `${p}-${k.lag1Id}-${k.lag2Id}`, fase: 'gruppe', nivaa: n, gruppe: 1, runde: k.runde, lag1Id: k.lag1Id, lag2Id: k.lag2Id, status: 'planlagt', forslag: [] });
+    }
+    return { turnering: { id: 't', fase: 'gruppespill', innstillinger: { baner: 4, autoBaner: true }, lodd: {} }, lag, kamper, spillere: [] };
+  };
+  const MIN = 60000;
+  const spill = (d, id, slutt) => { d.kamper = d.kamper.map(k => (k.id === id ? { ...k, igang: false, forslag: [{ p1: 11, p2: 5, tid: slutt }] } : k)); };
+  const paBane = (d, id, bane) => { d.kamper = d.kamper.map(k => (k.id === id ? { ...k, igang: true, bane } : k)); };
+
+  test('Kø: lag som akkurat er ferdige, settes ikke rett på igjen når andre kamper er klare', () => {
+    const d = koTurnering();
+    // Runde 1 i nivå 1 er spilt: a1–a4 og a2–a3 ferdige nå. Nivå 2 har ikke spilt.
+    const r1 = d.kamper.filter(k => k.nivaa === 1 && k.runde === 1);
+    r1.forEach(k => spill(d, k.id, 100 * MIN));
+    const neste = kampForLedigeBaner(d, 101 * MIN);
+    sann(neste.length >= 2);
+    sann(neste.slice(0, 2).every(x => x.kamp.nivaa === 2), 'nivå 2 (uthvilt) går foran nivå 1 (rett fra bane)');
+  });
+  test('Kø: finnes det bare kamper uten pause, står ikke banen tom', () => {
+    const d = koTurnering();
+    d.kamper = d.kamper.filter(k => k.nivaa === 1);
+    d.lag = d.lag.filter(l => l.nivaa === 1);
+    d.kamper.filter(k => k.runde === 1).forEach(k => spill(d, k.id, 100 * MIN));
+    lik(kampForLedigeBaner(d, 101 * MIN).length, 2, 'runde 2 settes på likevel');
+  });
+  test('Kø: lag som har ventet lengst går først', () => {
+    const d = koTurnering();
+    d.kamper = d.kamper.filter(k => k.nivaa === 1);
+    d.lag = d.lag.filter(l => l.nivaa === 1);
+    const [k1, k2] = d.kamper.filter(k => k.runde === 1);
+    spill(d, k1.id, 100 * MIN);    // disse lagene har ventet 30 min
+    spill(d, k2.id, 120 * MIN);    // disse 10 min
+    const ko = kampForLedigeBaner(d, 130 * MIN).map(x => x.kamp);
+    sann(ko.length > 0);
+    const forste = [ko[0].lag1Id, ko[0].lag2Id];
+    sann(forste.some(id => [k1.lag1Id, k1.lag2Id].includes(id)), 'et lag fra den tidligste kampen først');
+  });
+  test('Kø: sluttspill i ett nivå venter ikke på gruppespillet i det andre', () => {
+    const d = sluttTurnering();               // nivå 1: gruppespill ferdig, kvartfinaler klare
+    d.turnering = { ...d.turnering, innstillinger: { baner: 6, autoBaner: true } };
+    d.lag = [...d.lag, ...['c1', 'c2', 'c3', 'c4'].map(id => ({ id, nivaa: 2, gruppe: 1, kode: id, spillere: [`${id}x`, `${id}y`] }))];
+    for (const k of alleMotAlle(['c1', 'c2', 'c3', 'c4'])) d.kamper.push({ id: `c-${k.lag1Id}-${k.lag2Id}`, fase: 'gruppe', nivaa: 2, gruppe: 1, runde: k.runde, lag1Id: k.lag1Id, lag2Id: k.lag2Id, status: 'planlagt', forslag: [] });
+    const t = kampForLedigeBaner(d, 0).map(x => x.kamp.kode ?? 'gruppe');
+    sann(t.filter(x => /^K/.test(x)).length >= 2, `kvartfinaler kommer på bane (${t.join(',')})`);
+  });
+  test('Krav til pause: banen venter til lagene har hatt pause', () => {
+    const d = koTurnering();
+    d.kamper = d.kamper.filter(k => k.nivaa === 1);
+    d.lag = d.lag.filter(l => l.nivaa === 1);
+    d.turnering = { ...d.turnering, innstillinger: { ...d.turnering.innstillinger, minPause: 3 } };
+    d.kamper.filter(k => k.runde === 1).forEach(k => spill(d, k.id, 100 * MIN));
+    lik(baneTildelinger(d, 101 * MIN).length, 0, 'ingen kamp etter 1 min');
+    lik(nesteUthvilt(d, 101 * MIN), 103 * MIN, 'sjekk igjen når pausen er over');
+    lik(baneTildelinger(d, 103 * MIN).length, 2, 'begge kampene starter etter 3 min');
+    lik(kampForLedigeBaner(d, 101 * MIN).length, 2, 'admin kan alltid starte selv');
+    d.turnering = { ...d.turnering, innstillinger: { ...d.turnering.innstillinger, minPause: 0 } };
+    lik(baneTildelinger(d, 101 * MIN).length, 2, 'uten krav: rett på');
+    lik(nesteUthvilt(d, 101 * MIN), null);
+  });
+  test('Faste baner per nivå, og ledig bane lånes ut', () => {
+    const d = koTurnering();
+    d.turnering = { ...d.turnering, innstillinger: { ...d.turnering.innstillinger, baner: 6, baneDeling: 'nivaa' } };
+    lik([...baneNivaa(d).values()], [1, 1, 1, 2, 2, 2]);
+    const t = kampForLedigeBaner(d, 0);
+    sann(t.filter(x => x.bane <= 3).every(x => x.kamp.nivaa === 1), 'bane 1–3: nivå 1');
+    sann(t.filter(x => x.bane >= 4).every(x => x.kamp.nivaa === 2), 'bane 4–6: nivå 2');
+    lik(t.length, 4, 'to kamper per nivå er klare (4 lag hver)');
+    // To baner (én per nivå). Nivå 2 er ferdig: banen til nivå 2 lånes til nivå 1
+    d.turnering = { ...d.turnering, innstillinger: { ...d.turnering.innstillinger, baner: 2 } };
+    d.kamper = d.kamper.map(k => (k.nivaa === 2 ? { ...k, status: 'godkjent', resultat: { p1: 11, p2: 3 } } : k));
+    const laan = kampForLedigeBaner(d, 0);
+    lik(laan.map(x => [x.bane, x.kamp.nivaa, x.laant]), [[1, 1, false], [2, 1, true]]);
+    d.turnering = { ...d.turnering, innstillinger: { ...d.turnering.innstillinger, baneDeling: 'felles' } };
+    lik(baneNivaa(d), null);
   });
 
   // ── Storskjerm ──
