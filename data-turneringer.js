@@ -11,7 +11,7 @@
 // ════════════════════════════════════════════════════════
 
 import {
-  db, collection, doc, getDocs, getDoc, updateDoc, onSnapshot, query, orderBy, limit,
+  db, collection, doc, getDocs, getDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy, limit,
   serverTimestamp, medId, SAMLING, skrivIBolker,
 } from './data-firebase.js';
 
@@ -100,14 +100,22 @@ export async function opprettTurnering({ data, spillerNavn, kvalGrupper = null, 
 /**
  * Sletter en turnering for godt, med spillere, kamper og lag.
  * (Firestore sletter ikke undersamlinger av seg selv.)
+ *
+ * Reglene i databasen tillater bare sletting av en turnering som først er
+ * merket med slettes: true. Det hindrer sletting ved et uhell.
+ * Hvert dokument slettes for seg fordi reglene sjekker merket på turneringen.
+ * Stopper det underveis, fullføres slettingen neste gang man prøver.
  */
 export async function slettTurnering(tid) {
   const tRef = doc(db, SAMLING.TURNERINGER, tid);
-  const ops = [];
+  await updateDoc(tRef, { slettes: true });
+  const refs = [];
   for (const navn of [SAMLING.SPILLERE, SAMLING.KAMPER, SAMLING.LAG]) {
     const snap = await getDocs(collection(tRef, navn));
-    for (const d of snap.docs) ops.push(b => b.delete(d.ref));
+    refs.push(...snap.docs.map(d => d.ref));
   }
-  ops.push(b => b.delete(tRef)); // turneringen sist, så den ikke forsvinner før alt annet er borte
-  await skrivIBolker(ops);
+  for (let i = 0; i < refs.length; i += 25) {
+    await Promise.all(refs.slice(i, i + 25).map(r => deleteDoc(r)));
+  }
+  await deleteDoc(tRef); // turneringen sist
 }
