@@ -23,6 +23,14 @@ function hentQr() {
   return lasterQr;
 }
 
+/** Tegner en QR-kode i et element (brukes også på storskjermen). */
+export async function tegnQr(el, url, str = 220) {
+  const QRCode = await hentQr();
+  if (!el) return;
+  el.innerHTML = '';
+  new QRCode(el, { text: url, width: str, height: str, colorDark: '#050f1f', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M });
+}
+
 async function kopier(tekst) {
   try {
     await navigator.clipboard.writeText(tekst);

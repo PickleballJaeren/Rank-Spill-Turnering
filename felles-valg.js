@@ -124,6 +124,11 @@ export function lenkeTilTurnering(t) {
   return `${appAdresse()}?t=${encodeURIComponent(t.kode ?? '')}`;
 }
 
+/** Lenke til storskjermen for en turnering. */
+export function lenkeTilStorskjerm(t) {
+  return `${appAdresse()}?skjerm=${encodeURIComponent(t.kode ?? '')}`;
+}
+
 export function lenkeTilKlubb(kid) {
   return `${appAdresse()}?klubb=${encodeURIComponent(kid)}`;
 }
@@ -131,7 +136,7 @@ export function lenkeTilKlubb(kid) {
 /**
  * Starter appen: henter klubbene, og velger klubb og turnering ut fra
  * lenken eller det som er husket.
- * → Promise<'turnering' | 'klubb' | 'velg-klubb' | { feil: tekst }>  (hvor appen skal starte)
+ * → Promise<'turnering' | 'storskjerm' | 'klubb' | 'velg-klubb' | { feil: tekst }>  (hvor appen skal starte)
  */
 export function start() {
   return new Promise(svar => {
@@ -143,6 +148,14 @@ export function start() {
       forste = false;
 
       const url = new URL(location.href);
+      // Storskjermen beholder ?skjerm=… i adressen, så den starter likt etter en omstart
+      const skjerm = url.searchParams.get('skjerm');
+      if (skjerm) {
+        try {
+          const t = await apneMedKode(skjerm);
+          return svar(t ? 'storskjerm' : { feil: `Fant ingen turnering med koden ${skjerm.toUpperCase()}.` });
+        } catch (e) { feil(e); return svar({ feil: 'Får ikke kontakt med databasen.' }); }
+      }
       const kode = url.searchParams.get('t');
       const fraLenke = url.searchParams.get('klubb');
       // Fjern ?t=… og ?klubb=… fra adressefeltet, så det ikke velges på nytt ved oppdatering

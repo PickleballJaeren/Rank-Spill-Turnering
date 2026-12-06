@@ -18,7 +18,11 @@ export function startPwa() {
   let laster = false;
 
   navigator.serviceWorker.register('./sw.js').then(reg => {
-    const visBanner = () => banner?.classList.add('vis');
+    // Storskjermen har ingen som kan trykke: ta i bruk ny versjon med en gang
+    const visBanner = () => {
+      if (document.body.classList.contains('storskjerm')) reg.waiting?.postMessage({ type: 'SKIP_WAITING' });
+      else banner?.classList.add('vis');
+    };
     if (reg.waiting && navigator.serviceWorker.controller) visBanner();
     reg.addEventListener('updatefound', () => {
       const ny = reg.installing;

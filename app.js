@@ -25,6 +25,7 @@ import './skjerm-nivaa.js';
 import './skjerm-gruppespill.js';
 import './skjerm-sluttspill.js';
 import './skjerm-arkiv.js';
+import { startStorskjerm } from './skjerm-storskjerm.js';
 
 // ── Tegn på nytt når data endres (samlet, maks én gang per bilde) ──
 let planlagt = false;
@@ -55,14 +56,17 @@ document.querySelector('.bunn-nav')?.addEventListener('click', e => {
 });
 
 // ── Start ──
-naviger('velg-klubb');
+// …/?skjerm=KODE: storskjerm i hallen (ingen meny, ingen trykk)
+const storskjerm = new URL(location.href).searchParams.has('skjerm');
+if (storskjerm) { startStorskjerm(); naviger('storskjerm'); } else naviger('velg-klubb');
 startPwa();
 
 if (!db) {
   sett({ lastet: true, feil: `Firebase starter ikke (${oppstartFeil?.message ?? 'ukjent feil'}).` });
 } else {
   start().then(hvor => {
-    if (hvor === 'turnering') naviger('hjem');
+    if (storskjerm) naviger('storskjerm', hvor?.feil ? { feil: hvor.feil } : {});
+    else if (hvor === 'turnering') naviger('hjem');
     else if (hvor === 'klubb') naviger('klubb');
     else {
       naviger('velg-klubb');

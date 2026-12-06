@@ -11,7 +11,8 @@ import { topp, standardHandlinger, kampKort, tom, boks } from './felles-visning.
 import { TIL_11, TIL_15, formatTekst } from './regel-kampformat.js';
 import { modusTekst } from './regel-sluttspill.js';
 import { visDeling } from './felles-deling.js';
-import { lenkeTilTurnering } from './felles-valg.js';
+import { lenkeTilTurnering, lenkeTilStorskjerm } from './felles-valg.js';
+import { VISNINGER } from './utregning-storskjerm.js';
 import {
   venterGodkjenning, kvalSpillere, kvalResultat, spillerMap, faseNavn, kampSted, antallRunder, gruppeData, kvalGrupper,
   banerOversikt, nesteKamper, kampLagIds, lagMap, lagTekst, gruppeRundeStatus,
@@ -19,7 +20,7 @@ import {
 import { merkInnsending } from './drift-selvgaende.js';
 import {
   godkjennKamp, settPaBane, startNesteRunde, trekkSpiller, gjeninnsettSpiller, leggTilSpiller, kvalHindringer,
-  avsluttKvalifisering, sluttspillKlar, startSluttspill, turneringFerdig, avsluttTurnering, trekkLodd, endreFormat,
+  avsluttKvalifisering, sluttspillKlar, settStorskjermVisning, startSluttspill, turneringFerdig, avsluttTurnering, trekkLodd, endreFormat,
 } from './drift-turnering.js';
 
 const el = () => document.getElementById('skjerm-admin');
@@ -193,6 +194,7 @@ function tegn() {
       <div class="etikett" style="margin-top:6px">Deling og enhet</div>
       <div class="stabel">
         ${t ? meny('delApp', 'qr', 'Del turneringen', t.kode ? `QR-kode og lenke · kode ${esc(t.kode)}` : 'Flytt turneringen til klubben først (klubbsiden)', { av: !t.kode }) : ''}
+        ${t?.kode ? meny('storskjerm', 'tabell', 'Storskjerm', t.storskjerm?.visning && t.storskjerm.visning !== 'auto' ? `Låst: ${VISNINGER[t.storskjerm.visning] ?? t.storskjerm.visning}` : 'Bytter visning av seg selv · lenke og valg av visning') : ''}
         ${meny('loggUt', 'logUt', 'Logg ut av admin', 'PIN kreves neste gang')}
       </div>
     </div>`;
@@ -361,6 +363,28 @@ const handlinger = {
   avsluttTurnering: async () => {
     const ok = await bekreft({ tittel: 'Avslutte turneringen?', tekst: 'Resultatet lagres i arkivet.', ok: 'Avslutt' });
     if (ok) kjor('Kunne ikke avslutte', async () => { await avsluttTurnering(tilstand()); toast('Turneringen er avsluttet'); naviger('klubb'); });
+  },
+  storskjerm: async () => {
+    const t = tilstand().turnering;
+    const naa = t.storskjerm?.visning ?? 'auto';
+    const valg = await velg({
+      tittel: 'Storskjerm',
+      tekst: 'Åpne lenken i nettleseren på PC-en eller TV-boksen som er koblet til TV-en. Skjermen oppdaterer seg selv.',
+      valg: [
+        { tekst: 'Vis lenke og QR-kode', under: 'Til PC-en eller TV-boksen', verdi: '__lenke' },
+        { tekst: 'Bytt visning av seg selv', under: naa === 'auto' ? 'Brukes nå' : 'Visningene som passer fasen, hvert 18. sekund', verdi: 'auto' },
+        ...Object.entries(VISNINGER).map(([v, navn]) => ({ tekst: `Lås: ${navn}`, under: naa === v ? 'Brukes nå' : '', verdi: v })),
+      ],
+    });
+    if (!valg) return;
+    if (valg === '__lenke') {
+      return visDeling({ url: lenkeTilStorskjerm(t), tittel: 'Storskjerm', kode: t.kode, tekst: 'Åpne denne lenken på maskinen som er koblet til TV-en, og sett nettleseren i fullskjerm (F11).' });
+    }
+    if (valg === naa) return;
+    kjor('Kunne ikke endre storskjermen', async () => {
+      await settStorskjermVisning(tilstand(), valg);
+      toast(valg === 'auto' ? 'Storskjermen bytter visning av seg selv' : `Storskjermen viser: ${VISNINGER[valg]}`);
+    });
   },
   kvalRangering: async () => {
     const naa = tilstand().turnering.innstillinger?.kvalRangering === 'gruppeplass' ? 'gruppeplass' : 'samlet';

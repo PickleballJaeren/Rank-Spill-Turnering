@@ -12,6 +12,7 @@ import { alleMotAlle } from './regel-gruppespill.js';
 import { oppsett, losOpp, sluttrangering, etterfolgere } from './regel-sluttspill.js';
 import { lagRng } from './regel-tilfeldig.js';
 import { velgTall } from './felles-poengvelger.js';
+import { visningerNa, kvalBaner, kvalTabellDelt, sluttKolonner, pall, sisteResultater, lagBaner } from './utregning-storskjerm.js';
 import { kampStatus, venterGodkjenning, rundeStatus, kvalResultat, sluttData, kanRettes, nesteKamper, banerOversikt, gruppeRundeStatus, grupperKlareForNesteRunde, baneTildelinger, minNeste, rundeSpennTekst } from './utregning.js';
 
 export function kjorTester(logg = console.log) {
@@ -449,6 +450,48 @@ export function kjorTester(logg = console.log) {
     lik(baneTildelinger(d).map(x => `${x.bane}:${x.kamp.kode}`), ['1:K1', '2:K2', '3:K3']);
     d.kamper = d.kamper.map(k => (k.kode === 'K1' ? { ...k, bane: 1, igang: true } : k));
     lik(baneTildelinger(d).map(x => `${x.bane}:${x.kamp.kode}`), ['2:K2', '3:K3']);
+  });
+
+  // ── Storskjerm ──
+  test('Storskjerm: visninger etter fase, og admin kan låse', () => {
+    const d = kvalTurnering();
+    lik(visningerNa(d), ['kval-na', 'kval-tabell']);
+    d.turnering = { ...d.turnering, storskjerm: { visning: 'kval-tabell' } };
+    lik(visningerNa(d), ['kval-tabell']);
+    const s = sluttTurnering();
+    lik(visningerNa(s), ['baner', 'sluttspill']);
+    lik(visningerNa({ ...s, turnering: { ...s.turnering, fase: 'ferdig' } }), ['pall']);
+  });
+  test('Storskjerm: banekort følger gruppens runde og status', () => {
+    const d = kvalTurnering();
+    d.turnering = { ...d.turnering, gruppeRunde: { 1: 2, 2: 1 } };
+    send(d, 'r2g1', { forslag: [{ p1: 11, p2: 5 }] });
+    const b = kvalBaner(d);
+    lik(b.map(x => [x.bane, x.runde, x.status]), [[1, 2, 'sendt'], [2, 1, 'spiller']]);
+    lik(b[0].pause.length, 1, 'én pause i gruppe à 5');
+  });
+  test('Storskjerm: tabellen er den samme som i appen', () => {
+    const d = kvalTurnering();
+    d.turnering = { ...d.turnering, innstillinger: { ...d.turnering.innstillinger, kvalFormat: TIL_11, nivaa1: 6 } };
+    send(d, 'r1g1', { status: 'godkjent', resultat: { p1: 11, p2: 3 } });
+    send(d, 'r1g2', { status: 'godkjent', resultat: { p1: 4, p2: 11 } });
+    const t = kvalTabellDelt(d);
+    lik([t.nivaa1.length, t.nivaa2.length], [6, 4]);
+    lik([...t.nivaa1, ...t.nivaa2].map(r => r.id), kvalResultat(d).rader.filter(r => r.status !== 'trukket').map(r => r.id));
+  });
+  test('Storskjerm: sluttspill i kolonner, pall og siste resultater', () => {
+    const d = sluttTurnering();
+    const sett = (kode, data) => { d.kamper = d.kamper.map(k => (k.kode === kode ? { ...k, ...data } : k)); };
+    let k = sluttKolonner(d, 1);
+    lik(k.kolonner.map(x => [x.tittel, x.kort.length]), [['Kvartfinaler', 4], ['Semifinaler', 2], ['Finaler', 2]]);
+    lik(k.kolonner[1].kort[0].lag[1].navn, 'Vinner K3', 'ukjent lag vises som kilde');
+    let n = 0;
+    for (const kode of ['K1', 'K2', 'K3', 'K4', 'S1', 'S2', 'F', 'B']) sett(kode, { status: 'godkjent', resultat: { p1: 15, p2: 9 }, godkjent: ++n });
+    const p = pall(d, 1);
+    lik(p.map(x => x.plass), [1, 2, 3]);
+    lik(sisteResultater(d, 2).map(r => r.sted), ['Nivå 1 · Bronsefinale', 'Nivå 1 · Finale']);
+    lik(visningerNa(d), ['pall', 'sluttspill']);
+    lik(lagBaner(d).length, 3);
   });
 
   logg(`\n${ok} bestått, ${feil} feilet`, feil === 0);

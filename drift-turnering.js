@@ -285,6 +285,11 @@ export function trekkLodd(d, grupperAvIds) {
   return oppdaterTurnering(t.id, endring);
 }
 
+/** Låser storskjermen til én visning ('auto' = rundgang). */
+export function settStorskjermVisning(d, visning) {
+  return oppdaterTurnering(d.turnering.id, { storskjerm: { visning } });
+}
+
 export function endreFormat(d, felt, format) {
   return oppdaterTurnering(d.turnering.id, { [`innstillinger.${felt}`]: format });
 }
