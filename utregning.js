@@ -188,8 +188,10 @@ export function rundeSpennTekst(t) {
 
 /**
  * Status for hver kvalifiseringsgruppe som har kamper.
- * → [{ gruppe, runde, antall, kamper (i runden), mangler (kamper uten resultat),
- *      klar (alle har sendt inn), siste (siste runde), ferdig (siste runde, alt godkjent) }]
+ * → [{ gruppe, runde, antall, kamper (i runden), mangler (kamper i runden uten resultat),
+ *      klar (alle i runden har sendt inn), siste (siste runde), ferdig (siste runde, alt godkjent),
+ *      ikkeSpilt (kamper i tidligere runder som aldri fikk resultat, f.eks. fordi runden ble hoppet over),
+ *      venter (kamper i gruppen som er sendt inn, men ikke godkjent) }]
  * Kamper med en spiller som er trukket, regnes som ferdige.
  */
 export function gruppeRundeStatus(d) {
@@ -208,8 +210,11 @@ export function gruppeRundeStatus(d) {
     const kamper = ks.filter(k => k.runde === runde);
     const mangler = kamper.filter(k => kampStatus(k) === 'planlagt' && !medTrukket(k));
     const siste = runde >= antall;
-    const ferdig = siste && ks.every(k => k.runde > runde || k.status === 'godkjent' || medTrukket(k));
-    return { gruppe, runde, antall, kamper, mangler, klar: mangler.length === 0, siste, ferdig };
+    const uferdige = ks.filter(k => k.runde <= runde && k.status !== 'godkjent' && !medTrukket(k));
+    const ikkeSpilt = uferdige.filter(k => k.runde < runde && kampStatus(k) === 'planlagt');
+    const venter = uferdige.filter(k => kampStatus(k) === 'venter');
+    const ferdig = siste && uferdige.length === 0;
+    return { gruppe, runde, antall, kamper, mangler, klar: mangler.length === 0, siste, ferdig, ikkeSpilt, venter };
   });
 }
 

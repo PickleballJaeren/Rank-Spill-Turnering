@@ -434,6 +434,19 @@ export function kjorTester(logg = console.log) {
     lik(grupperKlareForNesteRunde(d), [{ gruppe: 2, fra: 3 }]);
     lik(gruppeRundeStatus(d)[0].siste, true);
   });
+  test('Kamp som aldri fikk resultat i en tidligere runde, vises som manglende (ikke «venter godkjenning»)', () => {
+    const d = kvalTurnering();
+    d.turnering = { ...d.turnering, gruppeRunde: { 1: 5, 2: 1 } };
+    // Runde 1 i gruppe 1 ble hoppet over (ingen resultat); runde 2–5 er godkjent
+    for (const r of [2, 3, 4, 5]) send(d, `r${r}g1`, { status: 'godkjent', resultat: { p1: 11, p2: 4 } });
+    const g = gruppeRundeStatus(d)[0];
+    lik([g.klar, g.siste, g.ferdig], [true, true, false]);
+    lik(g.ikkeSpilt.map(k => k.id), ['r1g1']);
+    lik(g.venter.length, 0);
+    lik(venterGodkjenning(d).length, 0, 'ingenting i godkjenningslisten');
+    send(d, 'r1g1', { status: 'godkjent', resultat: { p1: 11, p2: 9 } });
+    lik(gruppeRundeStatus(d)[0].ferdig, true);
+  });
   test('Min neste kamp følger runden til egen gruppe', () => {
     const d = kvalTurnering();
     d.turnering = { ...d.turnering, gruppeRunde: { 1: 3, 2: 1 } };

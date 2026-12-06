@@ -149,6 +149,7 @@ body.uten-meny .scroll-omrade { padding-bottom: calc(32px + var(--safe-bottom));
 .pause-linje { font-size: 14px; color: var(--muted2); padding: 0 4px; }
 .pause-linje .meg { color: var(--accent2); font-weight: 700; }
 .gruppe-ferdig { font-size: 14px; color: var(--green2); padding: 0 4px; }
+.gruppe-mangler { font-size: 14px; color: var(--yellow); padding: 0 4px; }
 .runde-rad { display: flex; align-items: center; gap: 10px; background: var(--navy2); border: 1px solid var(--border2); border-radius: 12px; padding: 8px 10px; min-height: 56px; }
 .runde-rad .knapp-liten-omriss { padding: 8px 10px; }
 .runde-status.ok { color: var(--green2); }

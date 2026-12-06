@@ -42,7 +42,8 @@ function naVisning(d, meg, sm) {
       meg, sm, tittel: `Gruppe ${g.gruppe} · Bane ${k.bane} · Runde ${g.runde}/${g.antall}`,
     })).join('');
     let merknad = '';
-    if (g.ferdig) merknad = '<div class="gruppe-ferdig">Gruppen er ferdig med kvalifiseringen</div>';
+    if (g.ikkeSpilt.length) merknad = `<div class="gruppe-mangler">Runde ${[...new Set(g.ikkeSpilt.map(k => k.runde))].join(' og ')} mangler resultat – se rundeknappene over</div>`;
+    else if (g.ferdig) merknad = '<div class="gruppe-ferdig">Gruppen er ferdig med kvalifiseringen</div>';
     else if (g.klar && !g.siste) {
       merknad = `<div class="gruppe-ferdig">${t.innstillinger?.autoRunde ? `Runde ${g.runde + 1} starter straks …` : `Venter på at admin starter runde ${g.runde + 1}`}</div>`;
     }

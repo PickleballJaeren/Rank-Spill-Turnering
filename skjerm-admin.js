@@ -103,12 +103,15 @@ function runderHtml(d) {
   const t = d.turnering;
   const auto = !!t.innstillinger?.autoRunde;
   const rader = gruppeRundeStatus(d).map(g => {
-    let status, klasse = '';
+    // Det viktigste som mangler: resultat i runden nå, så kamper som aldri ble spilt, så godkjenning
+    let status, klasse = '', kamp = null;
+    const ikkeSpilt = g.ikkeSpilt.length ? `Runde ${[...new Set(g.ikkeSpilt.map(k => k.runde))].join(' og ')} mangler resultat` : '';
     if (g.ferdig) { status = 'Ferdig'; klasse = 'ok'; }
-    else if (g.klar && g.siste) { status = 'Siste runde sendt inn · venter godkjenning'; klasse = 'ok'; }
-    else if (g.klar) { status = auto ? 'Sendt inn · neste runde starter straks' : 'Sendt inn · klar for neste runde'; klasse = 'ok'; }
-    else { status = 'Mangler resultat'; klasse = 'mangler'; }
-    const kamp = g.mangler[0];
+    else if (!g.klar) { status = `Mangler resultat${ikkeSpilt ? ` · også ${ikkeSpilt.charAt(0).toLowerCase()}${ikkeSpilt.slice(1)}` : ''}`; klasse = 'mangler'; kamp = g.mangler[0]; }
+    else if (ikkeSpilt) { status = `${ikkeSpilt} – åpne og registrer`; klasse = 'mangler'; kamp = g.ikkeSpilt[0]; }
+    else if (g.venter.length) { status = `${g.venter.length} resultat${g.venter.length > 1 ? 'er' : ''} venter godkjenning`; klasse = 'mangler'; kamp = g.venter[0]; }
+    else if (g.siste) { status = 'Siste runde sendt inn'; klasse = 'ok'; }
+    else { status = auto ? 'Sendt inn · neste runde starter straks' : 'Sendt inn · klar for neste runde'; klasse = 'ok'; }
     return `
       <div class="runde-rad">
         <span class="bane-nr">${g.gruppe}</span>
