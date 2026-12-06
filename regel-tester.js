@@ -12,7 +12,7 @@ import { alleMotAlle } from './regel-gruppespill.js';
 import { oppsett, losOpp, sluttrangering, etterfolgere } from './regel-sluttspill.js';
 import { lagRng } from './regel-tilfeldig.js';
 import { velgTall } from './felles-poengvelger.js';
-import { kampStatus, venterGodkjenning, rundeStatus, kvalResultat, sluttData, kanRettes, nesteKamper, banerOversikt } from './utregning.js';
+import { kampStatus, venterGodkjenning, rundeStatus, kvalResultat, sluttData, kanRettes, nesteKamper, banerOversikt, gruppeRundeStatus, grupperKlareForNesteRunde, baneTildelinger, minNeste, rundeSpennTekst } from './utregning.js';
 
 export function kjorTester(logg = console.log) {
   let ok = 0, feil = 0;
@@ -399,6 +399,56 @@ export function kjorTester(logg = console.log) {
     lik(kvalResultat({ turnering: t, spillere, kamper }).rader.map(r => r.id), ['a', 'b', 'c', 'd']);
     const etter = { ...t, fase: 'nivaa', rekkefolge: ['b', 'a', 'd', 'c'] };
     lik(kvalResultat({ turnering: etter, spillere, kamper }).rader.map(r => r.id), ['b', 'a', 'd', 'c']);
+  });
+
+  // ── Selvgående ──
+  const kvalTurnering = () => {
+    const ids = Array.from({ length: 10 }, (_, i) => `s${i}`);
+    const grupper = [ids.slice(0, 5), ids.slice(5)];
+    const runder = lagGruppeProgram({ grupper, tilRunde: 5, fro: 4 });
+    const kamper = runder.flatMap(r => r.kamper.map((k, i) => ({ id: `r${r.runde}g${k.gruppe}`, fase: 'kval', runde: r.runde, bane: k.bane, kvalGruppe: k.gruppe, lag1: k.lag1, lag2: k.lag2, status: 'planlagt', forslag: [] })));
+    const spillere = ids.map((id, i) => ({ id, navn: `Spiller ${id}`, kvalGruppe: i < 5 ? 1 : 2, rekkefolge: i }));
+    return { turnering: { fase: 'kvalifisering', gruppeRunde: { 1: 1, 2: 1 }, aktivRunde: 1, innstillinger: { runder: 5, baner: 2, kvalGrupper: 2, autoRunde: true } }, spillere, kamper, lag: [] };
+  };
+  const send = (d, id, data) => { d.kamper = d.kamper.map(k => (k.id === id ? { ...k, ...data } : k)); };
+  test('Runder per gruppe: gruppen går videre når banen har sendt inn', () => {
+    const d = kvalTurnering();
+    lik(grupperKlareForNesteRunde(d), []);
+    send(d, 'r1g1', { forslag: [{ p1: 11, p2: 5 }] });
+    lik(grupperKlareForNesteRunde(d), [{ gruppe: 1, fra: 1 }], 'gruppe 1 er klar, gruppe 2 spiller fortsatt');
+    d.turnering = { ...d.turnering, gruppeRunde: { 1: 2, 2: 1 } };
+    const st = gruppeRundeStatus(d);
+    lik(st.map(g => g.runde), [2, 1]);
+    lik(rundeSpennTekst(d.turnering), 'runde 1–2 av 5');
+    d.turnering = { ...d.turnering, innstillinger: { ...d.turnering.innstillinger, autoRunde: false } };
+    send(d, 'r2g1', { forslag: [{ p1: 11, p2: 5 }] });
+    lik(grupperKlareForNesteRunde(d), [], 'av når admin starter');
+  });
+  test('Runder per gruppe: siste runde starter ikke noe nytt, trukket spiller hindrer ikke', () => {
+    const d = kvalTurnering();
+    d.turnering = { ...d.turnering, gruppeRunde: { 1: 5, 2: 3 } };
+    send(d, 'r5g1', { forslag: [{ p1: 11, p2: 5 }] });
+    const k = d.kamper.find(x => x.id === 'r3g2');
+    d.spillere = d.spillere.map(s => (s.id === k.lag1[0] ? { ...s, status: 'trukket' } : s));
+    lik(grupperKlareForNesteRunde(d), [{ gruppe: 2, fra: 3 }]);
+    lik(gruppeRundeStatus(d)[0].siste, true);
+  });
+  test('Min neste kamp følger runden til egen gruppe', () => {
+    const d = kvalTurnering();
+    d.turnering = { ...d.turnering, gruppeRunde: { 1: 3, 2: 1 } };
+    const k3 = d.kamper.find(x => x.id === 'r3g1');
+    const spiller = k3.lag1[0];
+    lik(minNeste(d, spiller).kamp?.id, 'r3g1');
+    const pause = d.spillere.find(s => s.kvalGruppe === 1 && ![...k3.lag1, ...k3.lag2].includes(s.id)).id;
+    lik(minNeste(d, pause), { pause: 3 });
+  });
+  test('Ledige baner fylles med neste kamp', () => {
+    const d = sluttTurnering();
+    lik(baneTildelinger(d), [], 'av som standard');
+    d.turnering = { ...d.turnering, innstillinger: { ...d.turnering.innstillinger, autoBaner: true } };
+    lik(baneTildelinger(d).map(x => `${x.bane}:${x.kamp.kode}`), ['1:K1', '2:K2', '3:K3']);
+    d.kamper = d.kamper.map(k => (k.kode === 'K1' ? { ...k, bane: 1, igang: true } : k));
+    lik(baneTildelinger(d).map(x => `${x.bane}:${x.kamp.kode}`), ['2:K2', '3:K3']);
   });
 
   logg(`\n${ok} bestått, ${feil} feilet`, feil === 0);

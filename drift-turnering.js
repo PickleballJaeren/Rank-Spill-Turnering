@@ -9,14 +9,14 @@ import { delINivaa } from './regel-nivaa.js';
 import { lagUtkast, fordelGrupper } from './regel-lag.js';
 import { alleMotAlle } from './regel-gruppespill.js';
 import { oppsett, modusValg } from './regel-sluttspill.js';
-import { oppdaterTurnering, turneringOp, nySpillerOp } from './data-turneringer.js';
-import { erstattKamper, opprettKamper, sendForslag, godkjenn, settBane } from './data-kamper.js';
+import { oppdaterTurnering, turneringOp, nySpillerOp, flyttGruppeRunde } from './data-turneringer.js';
+import { erstattKamper, opprettKamper, sendForslag, godkjenn, settBane, settBaneHvisLedig } from './data-kamper.js';
 import { settStatus, nySpillerRef } from './data-spillere.js';
 import { lagreLagOgKamper } from './data-lag.js';
 import { skalAutoGodkjennes } from './regel-kampformat.js';
 import {
   kvalKamper, kvalSpillere, kvalResultat, rundeStatus, gruppeData, sluttData, lagMap, spillerMap, parTekst,
-  kampStatus, kampSpillere, kampLagIds,
+  kampStatus, kampSpillere, kampLagIds, gruppensRunde, gruppeRundeStatus,
 } from './utregning.js';
 
 // ── Resultater ──
@@ -53,22 +53,21 @@ export function settPaBane(d, k, bane) {
   return settBane(d.turnering.id, k.id, bane);
 }
 
-// ── Kvalifisering ──
-
-/** Kan neste runde starte? → { kan, tvinge, tekst } */
-export function nesteRundeStatus(d) {
-  const t = d.turnering;
-  const aktiv = t.aktivRunde ?? 1;
-  const runder = t.innstillinger?.runder ?? 5;
-  if (aktiv >= runder) return { kan: false, siste: true };
-  const st = rundeStatus(d, aktiv);
-  const mangler = st.kamper.length - st.innsendt;
-  return { kan: mangler === 0, tvinge: mangler > 0, mangler, neste: aktiv + 1 };
+/** Setter en kamp på en ledig bane, bare hvis ingen andre har gjort det først. */
+export function settPaLedigBane(d, k, bane) {
+  return settBaneHvisLedig(d.turnering.id, k.id, bane);
 }
 
-export function startNesteRunde(d) {
+// ── Kvalifisering ──
+
+/**
+ * Starter neste runde for én kvalifiseringsgruppe.
+ *   fra: runden gruppen står på nå (startes bare hvis den fortsatt står der)
+ * → true hvis runden ble startet
+ */
+export function startNesteRunde(d, gruppe, fra) {
   const t = d.turnering;
-  return oppdaterTurnering(t.id, { aktivRunde: (t.aktivRunde ?? 1) + 1 });
+  return flyttGruppeRunde(t.id, gruppe, fra, t.innstillinger?.kvalGrupper ?? 0);
 }
 
 /** Kvalifiseres det i grupper (én per bane)? */
@@ -82,7 +81,7 @@ function iGrupper(d) {
  */
 async function nyttProgram(d, aktiveIds, ekstra = [], gruppe = null) {
   const t = d.turnering;
-  const aktiv = t.aktivRunde ?? 1;
+  const aktiv = gruppe !== null ? gruppensRunde(t, gruppe) : (t.aktivRunde ?? 1);
   const runder = t.innstillinger.runder;
   const iGruppen = k => gruppe === null || (k.kvalGruppe ?? k.bane) === gruppe;
   const kval = kvalKamper(d).filter(iGruppen);
@@ -145,11 +144,11 @@ export async function leggTilSpiller(d, navn, gruppe = null) {
 export function kvalHindringer(d) {
   const t = d.turnering;
   const trukket = new Set(kvalSpillere(d).filter(s => s.status === 'trukket').map(s => s.id));
-  const aktiv = t.aktivRunde ?? 1;
-  const runder = t.innstillinger?.runder ?? 5;
   const uferdige = kvalKamper(d).filter(k => k.status !== 'godkjent' && ![...k.lag1, ...k.lag2].some(id => trukket.has(id)));
   const { uavklart } = kvalResultat(d);
-  return { ikkeSisteRunde: aktiv < runder, uferdige, uavklart };
+  // Grupper som ikke har kommet til siste runde
+  const ikkeSiste = gruppeRundeStatus(d).filter(g => !g.siste).map(g => g.gruppe);
+  return { ikkeSisteRunde: ikkeSiste.length > 0, ikkeSiste, uferdige, uavklart };
 }
 
 /** Avslutter kvalifiseringen og lager forslag til nivåer og lag. */

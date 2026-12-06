@@ -142,3 +142,14 @@ body.uten-meny .scroll-omrade { padding-bottom: calc(32px + var(--safe-bottom));
 .arkiv-alle { display: block; width: 100%; text-align: center; padding: 12px 0; }
 .tilbake-klubb { display: inline-flex; align-items: center; gap: 4px; background: none; border: none; color: var(--accent2); font-size: 15px; font-weight: 600; padding: 6px 0; min-height: 44px; }
 .kode-stor { text-align: center; font-family: var(--mono); font-size: 26px; font-weight: 500; letter-spacing: 4px; margin-bottom: 12px; }
+
+/* ── Kvalifisering i eget tempo ── */
+.gruppe-na { display: flex; flex-direction: column; gap: 6px; }
+.gruppe-na.min .kamp-kort { border-color: var(--accent2); }
+.pause-linje { font-size: 14px; color: var(--muted2); padding: 0 4px; }
+.pause-linje .meg { color: var(--accent2); font-weight: 700; }
+.gruppe-ferdig { font-size: 14px; color: var(--green2); padding: 0 4px; }
+.runde-rad { display: flex; align-items: center; gap: 10px; background: var(--navy2); border: 1px solid var(--border2); border-radius: 12px; padding: 8px 10px; min-height: 56px; }
+.runde-rad .knapp-liten-omriss { padding: 8px 10px; }
+.runde-status.ok { color: var(--green2); }
+.runde-status.mangler { color: var(--yellow); }

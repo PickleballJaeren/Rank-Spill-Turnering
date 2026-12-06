@@ -9,6 +9,8 @@ import { vedAdminEndring } from './felles-admin.js';
 import { startPwa } from './felles-pwa.js';
 import { toast, visFeil } from './felles-meldinger.js';
 import { start } from './felles-valg.js';
+import { startSelvgaende } from './drift-selvgaende.js';
+import { startVarsler } from './felles-varsel.js';
 
 // Skjermene registrerer seg selv når de lastes
 import './skjerm-velg-klubb.js';
@@ -32,6 +34,10 @@ abonner(() => {
   requestAnimationFrame(() => { planlagt = false; oppdaterAktiv(); });
 });
 vedAdminEndring(() => oppdaterAktiv());
+
+// Neste runde og ledige baner starter av seg selv, og spillerne får beskjed
+startSelvgaende();
+startVarsler();
 
 // Et resultat som lå i kø (uten nett) ble avvist av databasen da det ble sendt
 window.addEventListener('rp-skrivefeil', e => visFeil(e.detail, 'Et resultat ble ikke lagret'));

@@ -12,7 +12,7 @@ import { erAdmin, krevAdmin, loggUtAdmin } from './felles-admin.js';
 import { topp, tom, boks, standardHandlinger } from './felles-visning.js';
 import { visDeling } from './felles-deling.js';
 import { velgTurnering, apneMedKode, lenkeTilTurnering, lenkeTilKlubb, lagLedigKode } from './felles-valg.js';
-import { FASER, faseNavn, kampStatus } from './utregning.js';
+import { FASER, faseNavn, kampStatus, rundeSpenn, rundeSpennTekst } from './utregning.js';
 import { lyttKamper } from './data-kamper.js';
 import { hentTurneringerUtenKlubb, flyttTilKlubb } from './data-turneringer.js';
 
@@ -52,7 +52,7 @@ function faseLinje(t) {
     <div class="fase-linje fase-linje-kort" aria-label="Fase: ${esc(faseNavn(t.fase))}">
       ${FASER.map((f, j) => `
         <div class="fase-steg ${j < i ? 'ferdig' : j === i ? 'aktiv' : ''}">
-          <div class="fase-strek"></div><span>${j === i && t.fase === 'kvalifisering' ? `Kval. ${t.aktivRunde ?? 1}/${t.innstillinger?.runder ?? 5}` : f.kort}</span>
+          <div class="fase-strek"></div><span>${j === i && t.fase === 'kvalifisering' ? `Kval. ${rundeSpenn(t).min}/${rundeSpenn(t).antall}` : f.kort}</span>
         </div>`).join('')}
     </div>`;
 }
@@ -60,7 +60,7 @@ function faseLinje(t) {
 function underTekst(t) {
   const deler = [];
   if (t.dato) deler.push(datoTekst(t.dato));
-  if (t.fase === 'kvalifisering') deler.push(`runde ${t.aktivRunde ?? 1} av ${t.innstillinger?.runder ?? 5}`);
+  if (t.fase === 'kvalifisering') deler.push(rundeSpennTekst(t));
   else deler.push(faseNavn(t.fase).toLowerCase());
   return deler.join(' · ');
 }

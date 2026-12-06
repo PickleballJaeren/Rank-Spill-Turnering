@@ -38,6 +38,8 @@ const nyttSkjema = () => ({
   utenfraGruppe: 2,
   gruppeAv: {},          // navn → gruppe (0, 1, …) i kvalifiseringen
   kvalRangering: 'gruppeplass', // 'gruppeplass' | 'samlet'
+  autoRunde: 'ja',       // neste runde starter av seg selv
+  autoBaner: 'ja',       // ledige baner fylles av seg selv
 });
 let s = nyttSkjema();
 let valgtNavn = null;   // spiller som er valgt for bytte/flytting i gruppene
@@ -231,7 +233,21 @@ function tegn() {
           <div class="boks boks-adv-oransje">${ikon('advarsel', 18)}<span id="nt-utenfra-tekst"></span></div>` : ''}
       </div></div>
 
-      <div class="hjelp" style="margin:4px 0 14px">Kampformatet for gruppespill og sluttspill kan endres underveis fra Admin.</div>
+      <div class="etikett" style="margin-top:14px">Selvgående</div>
+      <div class="kort"><div class="kort-innhold stabel">
+        <div>
+          <div class="config-etikett">Neste runde i kvalifiseringen</div>
+          ${velger('autoRunde', s.autoRunde, [['ja', 'Starter av seg selv'], ['nei', 'Admin starter']])}
+          <div class="hjelp">${s.autoRunde === 'ja' ? 'Hver gruppe går videre så snart banen har sendt inn resultat.' : 'Admin starter neste runde for hver gruppe.'}</div>
+        </div>
+        <div>
+          <div class="config-etikett">Ledige baner i gruppespill og sluttspill</div>
+          ${velger('autoBaner', s.autoBaner, [['ja', 'Fylles av seg selv'], ['nei', 'Admin starter kampene']])}
+          <div class="hjelp">${s.autoBaner === 'ja' ? 'Neste kamp i køen settes på banen så snart den er ledig.' : 'Admin trykker «Start» for hver bane.'}</div>
+        </div>
+      </div></div>
+
+      <div class="hjelp" style="margin:4px 0 14px">Kampformat og det selvgående kan endres underveis fra Admin.</div>
       <button type="button" class="knapp knapp-gronn" data-h="opprett" ${lagrer ? 'disabled' : ''}>${lagrer ? 'Oppretter…' : 'Opprett turnering →'}</button>
     </div>`;
   oppdaterSammendrag();
@@ -317,6 +333,8 @@ const handlinger = {
             baner: s.baner,
             kvalGrupper: s.baner,
             kvalRangering: s.kvalRangering,
+            autoRunde: s.autoRunde === 'ja',
+            autoBaner: s.autoBaner === 'ja',
             runder: s.runder,
             nivaa1: nivaa1(),
             kvalFormat,

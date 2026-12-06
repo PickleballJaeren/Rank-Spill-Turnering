@@ -5,14 +5,16 @@
 //   klubbId, kode (f.eks. «JAER-K7P», står i QR-lenken)
 //   navn, dato, opprettet, fase ('kvalifisering' | 'nivaa' | 'gruppespill' | 'sluttspill' | 'ferdig')
 //   innstillinger: { baner, runder, nivaa1, kvalFormat, gruppeFormat, sluttFormat, utenfra }
-//   aktivRunde, snitt, lodd: { id: tall }
+//   gruppeRunde: { 1: 3, 2: 4, … }  runden hver kvalifiseringsgruppe er på
+//   aktivRunde (laveste av dem; eldre turneringer har bare denne), snitt, lodd: { id: tall }
+//   innstillinger.autoRunde / autoBaner: neste runde og ledige baner starter av seg selv
 //   metoder: { 1, 2 }, lagForslag, lagUtkast           (nivåinndeling)
 //   sluttspill: { 1: { modus }, 2: { modus } }          (når sluttspillet er startet)
 //   resultat: { 1: [{ plass, navn }], 2: [...] }       (når turneringen er ferdig)
 // ════════════════════════════════════════════════════════
 
 import {
-  db, collection, doc, getDocs, getDoc, updateDoc, deleteDoc, onSnapshot, query, where,
+  db, collection, doc, getDocs, getDoc, updateDoc, deleteDoc, onSnapshot, query, where, runTransaction,
   serverTimestamp, medId, SAMLING, skrivIBolker,
 } from './data-firebase.js';
 
@@ -87,6 +89,28 @@ export function oppdaterTurnering(id, data) {
   return updateDoc(doc(db, SAMLING.TURNERINGER, id), data);
 }
 
+/**
+ * Flytter én kvalifiseringsgruppe fra runde «fra» til neste runde.
+ * Gjøres bare hvis gruppen fortsatt står på «fra», så to telefoner som gjør
+ * det samtidig ikke hopper over en runde.
+ *   grupper: antall kvalifiseringsgrupper
+ * → true hvis runden ble startet
+ */
+export function flyttGruppeRunde(tid, gruppe, fra, grupper) {
+  const ref = doc(db, SAMLING.TURNERINGER, tid);
+  return runTransaction(db, async tx => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) return false;
+    const t = snap.data();
+    const runder = { ...(t.gruppeRunde ?? {}) };
+    for (let g = 1; g <= grupper; g++) if (runder[g] === undefined) runder[g] = t.aktivRunde ?? 1;
+    if (runder[gruppe] !== fra) return false;
+    runder[gruppe] = fra + 1;
+    tx.update(ref, { gruppeRunde: runder, aktivRunde: Math.min(...Object.values(runder)) });
+    return true;
+  });
+}
+
 /** Samme oppdatering som én operasjon i en batch (sammen med kamper/lag). */
 export function turneringOp(id, data) {
   return b => b.update(doc(db, SAMLING.TURNERINGER, id), data);
@@ -124,6 +148,7 @@ export async function opprettTurnering({ data, spillerNavn, kvalGrupper = null, 
     innstillinger,
     fase: 'kvalifisering',
     aktivRunde: 1,
+    gruppeRunde: Object.fromEntries(Array.from({ length: innstillinger.kvalGrupper ?? 0 }, (_, i) => [i + 1, 1])),
     lodd: {},
     opprettet: serverTimestamp(),
   }));

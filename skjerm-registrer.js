@@ -15,7 +15,8 @@ import { topp, standardHandlinger, tom, boks } from './felles-visning.js';
 import { poengvelgerHtml, velgTall } from './felles-poengvelger.js';
 import { validerResultat, formatHjelp } from './regel-kampformat.js';
 import { sendInnResultat, godkjennKamp } from './drift-turnering.js';
-import { kampSpillere, kampSted, kampFormat, parTekst, spillerMap, kampStatus, kanRettes } from './utregning.js';
+import { kampSpillere, kampSted, kampFormat, parTekst, spillerMap, kampStatus, kanRettes, gruppensRunde, kampGruppe } from './utregning.js';
+import { merkInnsending } from './drift-selvgaende.js';
 
 const el = () => document.getElementById('skjerm-registrer');
 let koblet = false;
@@ -62,15 +63,18 @@ function tegn(params = {}) {
   const format = kampFormat(d, k);
   const admin = erAdmin();
   const tittel = k.fase === 'kval' ? `Bane ${k.bane}` : kampSted(d, k).split(' · ').pop();
-  const under = k.fase === 'kval' ? `Runde ${k.runde} · Kvalifisering` : kampSted(d, k).split(' · ')[0];
+  const under = k.fase === 'kval' ? `Gruppe ${kampGruppe(k)} · Runde ${k.runde}` : kampSted(d, k).split(' · ')[0];
   const hode = topp({ tittel: esc(tittel), under: esc(under), venstre: 'tilbake' });
 
   if (!l1.length || !l2.length) {
     rot.innerHTML = `${hode}<div class="scroll-omrade">${tom('Lagene er ikke klare ennå', 'Kampen kan registreres når de tidligere kampene er ferdige.')}</div>`;
     return;
   }
-  if (k.fase === 'kval' && (k.runde > (t.aktivRunde ?? 1)) && !admin) {
-    rot.innerHTML = `${hode}<div class="scroll-omrade">${tom(`Runde ${k.runde} har ikke startet`, 'Resultatet kan registreres når admin starter runden.')}</div>`;
+  if (k.fase === 'kval' && k.runde > gruppensRunde(t, kampGruppe(k)) && !admin) {
+    const tekst = t.innstillinger?.autoRunde
+      ? 'Runden starter av seg selv når forrige runde på banen har sendt inn resultat.'
+      : 'Resultatet kan registreres når admin starter runden.';
+    rot.innerHTML = `${hode}<div class="scroll-omrade">${tom(`Runde ${k.runde} har ikke startet`, tekst)}</div>`;
     return;
   }
 
@@ -156,6 +160,7 @@ async function lagre(p1, p2) {
       melding = r.godkjent ? `Begge lag har sendt inn ${p1} – ${p2}. Godkjent!` : 'Sendt til godkjenning';
     }
     toast(r.iKo ? `${melding} · sendes når du er på nett` : melding);
+    merkInnsending();
     lagrer = false;
     kampId = null;
     tilbake();

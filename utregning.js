@@ -158,6 +158,68 @@ export function antallRunder(d) {
   return Math.max(d.turnering?.innstillinger?.runder ?? 0, ...kvalKamper(d).map(k => k.runde));
 }
 
+// ── Runder per gruppe ──
+// Hver kvalifiseringsgruppe spiller på sin egen bane og går videre i sitt
+// eget tempo. turnering.gruppeRunde = { 1: 3, 2: 4, … }. Eldre turneringer
+// har bare aktivRunde (felles for alle).
+
+/** Gruppen en kvalifiseringskamp hører til. */
+export function kampGruppe(k) {
+  return k.kvalGruppe ?? k.bane;
+}
+
+/** Runden gruppe g er på. */
+export function gruppensRunde(t, g) {
+  return t?.gruppeRunde?.[g] ?? t?.aktivRunde ?? 1;
+}
+
+/** Laveste og høyeste runde gruppene er på, ut fra turneringen alene. → { min, maks, antall } */
+export function rundeSpenn(t) {
+  const verdier = Object.values(t?.gruppeRunde ?? {}).map(Number).filter(Boolean);
+  const alle = verdier.length ? verdier : [t?.aktivRunde ?? 1];
+  return { min: Math.min(...alle), maks: Math.max(...alle), antall: t?.innstillinger?.runder ?? 5 };
+}
+
+/** «runde 3 av 5» eller «runde 2–4 av 5». */
+export function rundeSpennTekst(t) {
+  const r = rundeSpenn(t);
+  return r.min === r.maks ? `runde ${r.min} av ${r.antall}` : `runde ${r.min}–${r.maks} av ${r.antall}`;
+}
+
+/**
+ * Status for hver kvalifiseringsgruppe som har kamper.
+ * → [{ gruppe, runde, antall, kamper (i runden), mangler (kamper uten resultat),
+ *      klar (alle har sendt inn), siste (siste runde), ferdig (siste runde, alt godkjent) }]
+ * Kamper med en spiller som er trukket, regnes som ferdige.
+ */
+export function gruppeRundeStatus(d) {
+  const t = d.turnering;
+  const antall = antallRunder(d);
+  const trukket = new Set(kvalSpillere(d).filter(s => s.status === 'trukket').map(s => s.id));
+  const medTrukket = k => [...(k.lag1 ?? []), ...(k.lag2 ?? [])].some(id => trukket.has(id));
+  const perGruppe = new Map();
+  for (const k of kvalKamper(d)) {
+    const g = kampGruppe(k);
+    if (!perGruppe.has(g)) perGruppe.set(g, []);
+    perGruppe.get(g).push(k);
+  }
+  return [...perGruppe.entries()].sort((a, b) => a[0] - b[0]).map(([gruppe, ks]) => {
+    const runde = gruppensRunde(t, gruppe);
+    const kamper = ks.filter(k => k.runde === runde);
+    const mangler = kamper.filter(k => kampStatus(k) === 'planlagt' && !medTrukket(k));
+    const siste = runde >= antall;
+    const ferdig = siste && ks.every(k => k.runde > runde || k.status === 'godkjent' || medTrukket(k));
+    return { gruppe, runde, antall, kamper, mangler, klar: mangler.length === 0, siste, ferdig };
+  });
+}
+
+/** Grupper som skal starte neste runde av seg selv nå. → [{ gruppe, fra }] */
+export function grupperKlareForNesteRunde(d) {
+  const t = d.turnering;
+  if (!t || t.fase !== 'kvalifisering' || !t.innstillinger?.autoRunde) return [];
+  return gruppeRundeStatus(d).filter(g => g.klar && !g.siste).map(g => ({ gruppe: g.gruppe, fra: g.runde }));
+}
+
 /** Status for én runde: { kamper, innsendt, godkjent } */
 export function rundeStatus(d, runde) {
   const ks = kvalKamper(d).filter(k => k.runde === runde);
@@ -311,6 +373,18 @@ export function banerOversikt(d) {
 }
 
 /**
+ * Hvilke kamper som skal settes på hvilke ledige baner nå (når banene fylles av seg selv).
+ * → [{ bane, kamp }]
+ */
+export function baneTildelinger(d) {
+  const t = d.turnering;
+  if (!t || !t.innstillinger?.autoBaner || (t.fase !== 'gruppespill' && t.fase !== 'sluttspill')) return [];
+  const ledige = banerOversikt(d).filter(b => !b.kamp).map(b => b.bane);
+  const neste = nesteKamper(d);
+  return ledige.slice(0, neste.length).map((bane, i) => ({ bane, kamp: neste[i] }));
+}
+
+/**
  * Kamper som kan settes på bane nå, i rekkefølge: gruppespill før sluttspill,
  * tidlige runder først. Et lag står bare én gang, og lag som spiller nå er ikke med.
  */
@@ -341,9 +415,11 @@ export function minNeste(d, meg) {
   const t = d.turnering;
   if (!t || !meg) return null;
   if (t.fase === 'kvalifisering') {
-    const aktiv = t.aktivRunde ?? 1;
+    const minGruppe = (d.spillere ?? []).find(s => s.id === meg)?.kvalGruppe ?? null;
+    const iMinGruppe = k => minGruppe === null || kampGruppe(k) === minGruppe;
+    const aktiv = minGruppe === null ? (t.aktivRunde ?? 1) : gruppensRunde(t, minGruppe);
     for (let r = aktiv; r <= antallRunder(d); r++) {
-      const ks = kvalKamper(d).filter(k => k.runde === r);
+      const ks = kvalKamper(d).filter(k => k.runde === r && iMinGruppe(k));
       const min = ks.find(k => [...k.lag1, ...k.lag2].includes(meg));
       if (min && min.status !== 'godkjent') return { kamp: min };
       if (!min && ks.length) {

@@ -10,7 +10,7 @@ import { velg, toast } from './felles-meldinger.js';
 
 const toastUtenKode = () => toast('Turneringen har ingen kode. Flytt den til klubben fra klubbsiden (admin).', 'advarsel');
 import { kampKort, standardHandlinger, boks } from './felles-visning.js';
-import { FASER, faseNavn, minNeste, kvalSpillere, spillerMap, venterGodkjenning, antallRunder } from './utregning.js';
+import { FASER, faseNavn, minNeste, kvalSpillere, spillerMap, venterGodkjenning, antallRunder, gruppensRunde, rundeSpennTekst } from './utregning.js';
 import { kobleHandlinger } from './felles-hjelpere.js';
 import { visDeling } from './felles-deling.js';
 import { lenkeTilTurnering } from './felles-valg.js';
@@ -72,9 +72,10 @@ function tegn() {
   const sm = spillerMap(d);
   const megSpiller = meg ? sm.get(meg) : null;
   const faseIndeks = FASER.findIndex(f => f.id === t.fase);
-  const underTekst = t.fase === 'kvalifisering'
-    ? `Kvalifisering · runde ${t.aktivRunde ?? 1} av ${antallRunder(d)}`
-    : faseNavn(t.fase);
+  const minGruppe = megSpiller?.kvalGruppe ?? null;
+  const underTekst = t.fase !== 'kvalifisering' ? faseNavn(t.fase)
+    : minGruppe ? `Kvalifisering · gruppe ${minGruppe} · runde ${gruppensRunde(t, minGruppe)} av ${antallRunder(d)}`
+      : `Kvalifisering · ${rundeSpennTekst(t)}`;
 
   const fremdrift = `
     <div class="fase-linje" aria-label="Fase: ${esc(faseNavn(t.fase))}">

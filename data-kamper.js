@@ -17,7 +17,7 @@
 
 import {
   db, collection, doc, getDocs, updateDoc, onSnapshot, arrayUnion, serverTimestamp,
-  medId, SAMLING, skrivIBolker, utenAVente,
+  medId, SAMLING, skrivIBolker, utenAVente, runTransaction,
 } from './data-firebase.js';
 
 const ref = tid => collection(db, SAMLING.TURNERINGER, tid, SAMLING.KAMPER);
@@ -66,6 +66,22 @@ export function godkjenn(tid, kid, { p1, p2 }, ekstra = {}) {
     igang: false,
     ...ekstra,
   }));
+}
+
+/**
+ * Setter en kamp på en bane bare hvis den ikke allerede spilles eller har resultat.
+ * Brukes når ledige baner fylles av seg selv. → true hvis den ble satt på
+ */
+export function settBaneHvisLedig(tid, kid, bane) {
+  const ref = kampRef(tid, kid);
+  return runTransaction(db, async tx => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) return false;
+    const k = snap.data();
+    if ((k.igang && k.bane) || k.status === 'godkjent' || k.forslag?.length) return false;
+    tx.update(ref, { bane, igang: true });
+    return true;
+  });
 }
 
 /** Setter en kamp på en bane (spilles nå), eller tar den av (bane = null). */

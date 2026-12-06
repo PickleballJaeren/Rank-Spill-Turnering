@@ -14,10 +14,11 @@ import { visDeling } from './felles-deling.js';
 import { lenkeTilTurnering } from './felles-valg.js';
 import {
   venterGodkjenning, kvalSpillere, kvalResultat, spillerMap, faseNavn, kampSted, antallRunder, gruppeData, kvalGrupper,
-  banerOversikt, nesteKamper, kampLagIds, lagMap, lagTekst,
+  banerOversikt, nesteKamper, kampLagIds, lagMap, lagTekst, gruppeRundeStatus,
 } from './utregning.js';
+import { merkInnsending } from './drift-selvgaende.js';
 import {
-  godkjennKamp, settPaBane, nesteRundeStatus, startNesteRunde, trekkSpiller, gjeninnsettSpiller, leggTilSpiller, kvalHindringer,
+  godkjennKamp, settPaBane, startNesteRunde, trekkSpiller, gjeninnsettSpiller, leggTilSpiller, kvalHindringer,
   avsluttKvalifisering, sluttspillKlar, startSluttspill, turneringFerdig, avsluttTurnering, trekkLodd, endreFormat,
 } from './drift-turnering.js';
 
@@ -88,26 +89,49 @@ function banerHtml(d) {
       </div>`;
   }).join('');
   const iKo = neste.length - i;
+  const auto = !!t.innstillinger?.autoBaner;
   return `
     <div class="etikett" style="margin-top:6px">Baner</div>
     <div class="stabel-tett">${rader}</div>
-    <div class="hjelp" style="margin:6px 0 4px">${iKo > 0 ? `${iKo} kamp${iKo > 1 ? 'er' : ''} til er klar${iKo > 1 ? 'e' : ''}. ` : ''}Banen blir ledig når resultatet er sendt inn.</div>`;
+    <div class="hjelp" style="margin:6px 0 8px">${iKo > 0 ? `${iKo} kamp${iKo > 1 ? 'er' : ''} til er klar${iKo > 1 ? 'e' : ''}. ` : ''}Banen blir ledig når resultatet er sendt inn.</div>
+    <div class="stabel">${meny('autoBaner', 'neste', `Fyll ledige baner automatisk · ${auto ? 'på' : 'av'}`, auto ? 'Neste kamp i køen settes på banen med en gang' : 'Du trykker «Start» for hver bane')}</div>`;
+}
+
+/** Rundene i kvalifiseringen: hvor hver gruppe er, og hvem som mangler resultat. */
+function runderHtml(d) {
+  const t = d.turnering;
+  const auto = !!t.innstillinger?.autoRunde;
+  const rader = gruppeRundeStatus(d).map(g => {
+    let status, klasse = '';
+    if (g.ferdig) { status = 'Ferdig'; klasse = 'ok'; }
+    else if (g.klar && g.siste) { status = 'Siste runde sendt inn · venter godkjenning'; klasse = 'ok'; }
+    else if (g.klar) { status = auto ? 'Sendt inn · neste runde starter straks' : 'Sendt inn · klar for neste runde'; klasse = 'ok'; }
+    else { status = 'Mangler resultat'; klasse = 'mangler'; }
+    const kamp = g.mangler[0];
+    return `
+      <div class="runde-rad">
+        <span class="bane-nr">${g.gruppe}</span>
+        <span class="bane-info"><strong>Gruppe ${g.gruppe} · runde ${g.runde}/${g.antall}</strong><span class="meny-under runde-status ${klasse}">${status}</span></span>
+        ${kamp ? `<button type="button" class="knapp-liten-omriss" data-h="apneKamp" data-id="${kamp.id}">Åpne</button>` : ''}
+        ${!g.siste && (!g.klar || !auto) ? `<button type="button" class="knapp-liten-omriss" data-h="nesteRunde" data-g="${g.gruppe}" data-fra="${g.runde}" data-mangler="${g.mangler.length}" aria-label="Start runde ${g.runde + 1} i gruppe ${g.gruppe}" ${opptatt ? 'disabled' : ''}>Neste ›</button>` : ''}
+      </div>`;
+  }).join('');
+  return `
+    <div class="etikett" style="margin-top:6px">Runder</div>
+    <div class="stabel-tett">${rader}</div>
+    <div class="stabel" style="margin-top:8px">
+      ${meny('autoRunde', 'neste', `Automatisk rundestart · ${auto ? 'på' : 'av'}`, auto ? 'Neste runde starter når banen har sendt inn resultat' : 'Du starter neste runde for hver gruppe')}
+    </div>`;
 }
 
 function kvalHandlinger(d) {
-  const st = nesteRundeStatus(d);
   const h = kvalHindringer(d);
   const { uavklart } = kvalResultat(d);
   let html = '';
-  if (!st.siste) {
-    html += st.kan
-      ? meny('nesteRunde', 'neste', `Start runde ${st.neste}`, 'Alle baner har sendt inn resultat')
-      : meny('nesteRunde', 'neste', `Start runde ${st.neste}`, `${st.mangler} bane${st.mangler > 1 ? 'r' : ''} mangler resultat – du kan starte likevel`);
-  }
   // Loddtrekning gir bare mening når alle kampene er spilt
   if (uavklart.length && !h.ikkeSisteRunde && !h.uferdige.length) html += meny('loddKval', 'lodd', 'Trekk lodd', `${uavklart.length} gruppe${uavklart.length > 1 ? 'r' : ''} står helt likt`, { klasse: 'gul' });
   const kanAvslutte = !h.ikkeSisteRunde && !h.uferdige.length && !h.uavklart.length;
-  const grunn = h.ikkeSisteRunde ? `Runde ${antallRunder(d)} må være startet`
+  const grunn = h.ikkeSisteRunde ? `Gruppe ${h.ikkeSiste.join(', ')} er ikke i siste runde ennå`
     : h.uferdige.length ? `${h.uferdige.length} kamp${h.uferdige.length > 1 ? 'er' : ''} er ikke godkjent`
     : h.uavklart.length ? 'Trekk lodd først' : 'Nivåinndeling og sammensetting av lag';
   html += meny('avsluttKval', 'personer', 'Avslutt kvalifisering', grunn, { klasse: 'lilla', av: !kanAvslutte });
@@ -162,6 +186,7 @@ function tegn() {
   rot.innerHTML = `${hode}
     <div class="scroll-omrade">
       ${t ? `<div class="etikett">Venter godkjenning · ${venterGodkjenning(d).length}</div>${godkjenningHtml(d)}` : ''}
+      ${t?.fase === 'kvalifisering' ? runderHtml(d) : ''}
       ${t ? banerHtml(d) : ''}
       <div class="etikett" style="margin-top:6px">Turnering</div>
       <div class="stabel">${turnering}</div>
@@ -192,6 +217,7 @@ const handlinger = {
     const k = d.kamper.find(x => x.id === e.dataset.id);
     if (!k) return;
     const r = await godkjennKamp(d, k, { p1: Number(e.dataset.p1), p2: Number(e.dataset.p2) });
+    merkInnsending();
     toast(`Godkjent ${e.dataset.p1}–${e.dataset.p2}${r.iKo ? ' · sendes når du er på nett' : ''}`);
   }),
   settBane: e => kjor('Kunne ikke sette kampen på bane', async () => {
@@ -206,15 +232,31 @@ const handlinger = {
     const k = d.kamper.find(x => x.id === e.dataset.id);
     if (k) await settPaBane(d, k, null);
   }),
-  nesteRunde: async () => {
-    const d = tilstand();
-    const st = nesteRundeStatus(d);
-    if (!st.kan) {
-      const ok = await bekreft({ tittel: `Start runde ${st.neste}?`, tekst: `${st.mangler} bane${st.mangler > 1 ? 'r' : ''} har ikke sendt inn resultat. Kampene kan registreres i etterkant.`, ok: 'Start likevel' });
+  nesteRunde: async e => {
+    const g = Number(e.dataset.g), fra = Number(e.dataset.fra), mangler = Number(e.dataset.mangler);
+    if (mangler) {
+      const ok = await bekreft({ tittel: `Start runde ${fra + 1} i gruppe ${g}?`, tekst: 'Kampen i denne runden har ikke sendt inn resultat. Den kan registreres i etterkant.', ok: 'Start likevel' });
       if (!ok) return;
     }
-    kjor('Kunne ikke starte runden', async () => { await startNesteRunde(d); toast(`Runde ${st.neste} er startet`); });
+    kjor('Kunne ikke starte runden', async () => {
+      const startet = await startNesteRunde(tilstand(), g, fra);
+      toast(startet ? `Gruppe ${g}: runde ${fra + 1} er startet` : 'Runden var allerede startet', startet ? 'ok' : 'advarsel');
+    });
   },
+  autoRunde: () => kjor('Kunne ikke endre', async () => {
+    const d = tilstand();
+    const pa = !d.turnering.innstillinger?.autoRunde;
+    await endreFormat(d, 'autoRunde', pa);
+    toast(pa ? 'Rundene starter automatisk' : 'Du starter rundene selv');
+    if (pa) merkInnsending();
+  }),
+  autoBaner: () => kjor('Kunne ikke endre', async () => {
+    const d = tilstand();
+    const pa = !d.turnering.innstillinger?.autoBaner;
+    await endreFormat(d, 'autoBaner', pa);
+    toast(pa ? 'Ledige baner fylles automatisk' : 'Du starter kampene på banene selv');
+    if (pa) merkInnsending();
+  }),
   loddKval: () => kjor('Loddtrekning feilet', async () => {
     const d = tilstand();
     await trekkLodd(d, kvalResultat(d).uavklart);

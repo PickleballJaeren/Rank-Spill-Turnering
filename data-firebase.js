@@ -12,7 +12,7 @@ import {
   getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
   collection, doc, addDoc, setDoc, updateDoc, deleteDoc,
   getDoc, getDocs, query, where, orderBy, limit, onSnapshot,
-  serverTimestamp, writeBatch, arrayUnion, deleteField,
+  serverTimestamp, writeBatch, arrayUnion, deleteField, runTransaction,
 } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
 import { FB_CONFIG } from './config.js';
 
@@ -35,7 +35,7 @@ export { db, oppstartFeil };
 export {
   collection, doc, addDoc, setDoc, updateDoc, deleteDoc,
   getDoc, getDocs, query, where, orderBy, limit, onSnapshot,
-  serverTimestamp, writeBatch, arrayUnion, deleteField,
+  serverTimestamp, writeBatch, arrayUnion, deleteField, runTransaction,
 };
 
 /** Gjør et Firestore-dokument om til et vanlig objekt med id. */
