@@ -35,5 +35,8 @@ export const STANDARD = {
 export const SPILLERE_PER_BANE = 4;
 
 // Gyldig antall lag i et nivå (styrer hvilke sluttspillformater som finnes).
-export const MIN_LAG_PER_NIVAA = 6;
-export const MAKS_LAG_PER_NIVAA = 8;
+export const MIN_LAG_PER_NIVAA = 4;
+export const MAKS_LAG_PER_NIVAA = 10;
+
+// Opptil så mange lag spilles gruppespillet i én gruppe (ellers to).
+export const MAKS_LAG_EN_GRUPPE = 5;

@@ -152,7 +152,7 @@ function gruppeHandlinger(d) {
   let html = '';
   for (const n of [1, 2]) {
     const s = sluttspillKlar(d, n);
-    if (s.startet) continue;
+    if (s.startet || !s.antallLag) continue;
     if (s.uavklart.length) html += meny('loddGruppe', 'lodd', `Trekk lodd – nivå ${n}`, 'Lag står helt likt i gruppen', { klasse: 'gul', data: `data-n="${n}"` });
     html += meny('startSlutt', 'neste', `Start sluttspill – nivå ${n}`,
       !s.ferdig ? 'Venter på at gruppespillet blir ferdig' : s.uavklart.length ? 'Trekk lodd først' : `${s.antallLag} lag · velg format`,
@@ -229,8 +229,9 @@ const handlinger = {
     const d = tilstand();
     const k = d.kamper.find(x => x.id === e.dataset.id);
     if (!k) return;
-    await settPaBane(d, k, Number(e.dataset.bane));
-    toast(`Bane ${e.dataset.bane}: ${kampSted(d, k)}`);
+    const ok = await settPaBane(d, k, Number(e.dataset.bane));
+    if (ok) toast(`Bane ${e.dataset.bane}: ${kampSted(d, k)}`);
+    else toast('Banen ble tatt, eller et av lagene spiller allerede. Oversikten er oppdatert.', 'advarsel');
   }),
   fjernBane: e => kjor('Kunne ikke ta kampen av banen', async () => {
     const d = tilstand();
@@ -336,11 +337,11 @@ const handlinger = {
       modus = await velg({
         tittel: `Sluttspill – nivå ${n}`,
         tekst: `${s.antallLag} lag. Velg format:`,
-        valg: s.valg.map(m => ({ tekst: modusTekst(m, s.antallLag), under: m === 'kryss' ? 'Kvartfinaler, semifinaler og finaler' : 'Plasseringskamper på tvers av gruppene', verdi: m })),
+        valg: s.valg.map(m => ({ tekst: modusTekst(m, s.antallLag), under: { kryss: 'Kvartfinaler, semifinaler og finaler', semi: 'Semifinaler direkte, så finaler', fast: s.antallLag === 4 ? 'Bare finaler' : 'Krysskamper, så semifinaler', '1mot1': 'Plasseringskamper på tvers av gruppene' }[m], verdi: m })),
       });
       if (!modus) return;
     }
-    if (!modus) return toast('Sluttspill støttes for 6–8 lag.', 'advarsel');
+    if (!modus) return toast('Sluttspill støttes for 4–10 lag.', 'advarsel');
     kjor('Kunne ikke starte sluttspillet', async () => { await startSluttspill(d, n, modus); naviger('sluttspill', { nivaa: n }); });
   },
   delApp: () => {

@@ -50,6 +50,7 @@ export const SAMLING = {
   SPILLERE: 'spillere',
   KAMPER: 'kamper',
   LAG: 'lag',
+  BANER: 'baner',
 };
 
 /**
@@ -61,8 +62,10 @@ export const SAMLING = {
  *   → { iKo: true }  ligger i kø og sendes når nettet er tilbake
  * Feil som kommer etter at vi har gått videre, meldes med hendelsen
  * «rp-skrivefeil» på window (app.js viser en melding).
+ *   stille: true = en senere avvisning er forventet og skal ikke vises
+ *           (f.eks. automatisk godkjenning når admin allerede har godkjent)
  */
-export function utenAVente(skriving, ms = 1500) {
+export function utenAVente(skriving, ms = 1500, { stille = false } = {}) {
   return new Promise((ok, feil) => {
     let ferdig = false;
     const vent = typeof navigator !== 'undefined' && navigator.onLine === false ? 0 : ms;
@@ -71,6 +74,7 @@ export function utenAVente(skriving, ms = 1500) {
       () => { if (!ferdig) { ferdig = true; clearTimeout(timer); ok({ iKo: false }); } },
       e => {
         if (!ferdig) { ferdig = true; clearTimeout(timer); feil(e); return; }
+        if (stille) { console.info('[Firebase] Avvist (forventet):', e?.code ?? e); return; }
         console.error('[Firebase] Skriving feilet etter at den ble lagt i kø:', e);
         if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('rp-skrivefeil', { detail: e }));
       },

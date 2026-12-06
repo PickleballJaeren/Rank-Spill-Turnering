@@ -10,7 +10,7 @@ import { lagUtkast, fordelGrupper } from './regel-lag.js';
 import { alleMotAlle } from './regel-gruppespill.js';
 import { oppsett, modusValg } from './regel-sluttspill.js';
 import { oppdaterTurnering, turneringOp, nySpillerOp, flyttGruppeRunde } from './data-turneringer.js';
-import { erstattKamper, opprettKamper, sendForslag, godkjenn, settBane, settBaneHvisLedig } from './data-kamper.js';
+import { erstattKamper, opprettKamper, sendForslag, godkjenn, settPaBane as settPaBaneDb, taAvBane } from './data-kamper.js';
 import { settStatus, nySpillerRef } from './data-spillere.js';
 import { lagreLagOgKamper } from './data-lag.js';
 import { skalAutoGodkjennes } from './regel-kampformat.js';
@@ -29,34 +29,47 @@ function lagSomLases(d, k) {
 }
 
 /** Admin godkjenner eller retter et resultat. → { iKo } */
-export function godkjennKamp(d, k, { p1, p2 }) {
-  return godkjenn(d.turnering.id, k.id, { p1, p2 }, lagSomLases(d, k));
+export async function godkjennKamp(d, k, { p1, p2 }) {
+  try {
+    return await godkjenn(d.turnering.id, k.id, { p1, p2 }, lagSomLases(d, k), k.versjon ?? 0);
+  } catch (e) {
+    if (e?.code === 'permission-denied') {
+      throw new Error('Kampen ble godkjent eller rettet av noen andre i mellomtiden. Sjekk resultatet og prøv igjen.');
+    }
+    throw e;
+  }
 }
 
 /**
  * En spiller sender inn et resultat.
  * Har en spiller fra det andre laget allerede sendt inn det samme,
- * godkjennes kampen med en gang.
+ * godkjennes kampen med en gang (med mindre noen har godkjent den først).
  * → { iKo, godkjent }
  */
 export async function sendInnResultat(d, k, { p1, p2, meg = null }) {
   const sm = spillerMap(d);
   const nytt = { p1, p2, av: meg ? (sm.get(meg)?.navn ?? 'Ukjent') : 'Ukjent', avId: meg ?? null, tid: Date.now() };
   const [l1, l2] = kampSpillere(d, k);
-  const auto = skalAutoGodkjennes(k.forslag ?? [], nytt, l1, l2);
-  const r = await sendForslag(d.turnering.id, k.id, nytt, auto ? { resultat: { p1, p2 }, ekstra: lagSomLases(d, k) } : null);
+  const auto = k.status !== 'godkjent' && skalAutoGodkjennes(k.forslag ?? [], nytt, l1, l2);
+  const r = await sendForslag(d.turnering.id, k.id, nytt,
+    auto ? { resultat: { p1, p2 }, ekstra: lagSomLases(d, k), versjon: k.versjon ?? 0 } : null);
   return { ...r, godkjent: auto };
 }
 
-/** Setter en kamp på en bane (spilles nå). bane = null tar den av. */
+/**
+ * Setter en kamp på en bane (admin trykker «Start», eller ledige baner fylles av seg selv).
+ * Avvises hvis banen er opptatt eller et av lagene spiller et annet sted.
+ * bane = null tar kampen av banen.
+ * → true hvis kampen ble satt på
+ */
 export function settPaBane(d, k, bane) {
-  return settBane(d.turnering.id, k.id, bane);
+  if (!bane) return taAvBane(d.turnering.id, k.id).then(() => true);
+  const antall = d.turnering.innstillinger?.baner ?? bane;
+  return settPaBaneDb(d.turnering.id, k.id, bane, Math.max(antall, bane), kampLagIds(d, k).filter(Boolean));
 }
 
-/** Setter en kamp på en ledig bane, bare hvis ingen andre har gjort det først. */
-export function settPaLedigBane(d, k, bane) {
-  return settBaneHvisLedig(d.turnering.id, k.id, bane);
-}
+/** Samme som settPaBane (brukes av drift-selvgaende). */
+export const settPaLedigBane = settPaBane;
 
 // ── Kvalifisering ──
 
@@ -234,8 +247,8 @@ export async function startSluttspill(d, nivaa, modus) {
   const opps = oppsett(g.antallLag, modus);
   const kamper = opps.kamper.map((k, i) => ({ fase: 'slutt', nivaa, kode: k.kode, rekkefolge: i }));
   const sluttspill = { ...(t.sluttspill ?? {}), [nivaa]: { modus } };
-  const begge = sluttspill[1] && sluttspill[2];
-  await opprettKamper(t.id, kamper, [turneringOp(t.id, { sluttspill, ...(begge ? { fase: 'sluttspill' } : {}) })]);
+  const alle = nivaaerMedLag(d).every(n => sluttspill[n]);
+  await opprettKamper(t.id, kamper, [turneringOp(t.id, { sluttspill, ...(alle ? { fase: 'sluttspill' } : {}) })]);
 }
 
 /** Bytter sluttspillformat (bare før noen kamp er registrert). */
@@ -249,9 +262,15 @@ export async function byttSluttspillModus(d, nivaa, modus) {
   await erstattKamper(t.id, gamle.map(k => k.id), kamper, [turneringOp(t.id, { [`sluttspill.${nivaa}`]: { modus } })]);
 }
 
-/** Er begge sluttspillene ferdige? */
+/** Nivåene som har lag (ett eller to). */
+export function nivaaerMedLag(d) {
+  return [1, 2].filter(n => (d.lag ?? []).some(l => l.nivaa === n));
+}
+
+/** Er sluttspillet ferdig i alle nivåer som har lag? */
 export function turneringFerdig(d) {
-  return [1, 2].every(n => sluttData(d, n)?.rangering);
+  const n = nivaaerMedLag(d);
+  return n.length > 0 && n.every(x => sluttData(d, x)?.rangering);
 }
 
 /**

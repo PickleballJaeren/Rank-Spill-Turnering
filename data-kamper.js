@@ -13,6 +13,12 @@
 //   resultat: { p1, p2 } | null      (bare godkjent resultat)
 //   forslag: [{ p1, p2, av, avId, tid }]   (innsendt av spillere)
 //   bane, igang: gruppespill/sluttspill – kampen spilles nå på denne banen
+//   paBaneLag: [lagId, lagId] – lagene som står på banen (for å hindre dobbeltbooking)
+//   versjon: øker med 1 for hver godkjenning/retting. Databasereglene godtar
+//            bare versjon + 1, så en gammel skriving fra kø kan ikke overskrive
+//            et nyere resultat.
+//
+// turneringer/{id}/baner/{nr}   { kampId } – lås for banen (se settPaBane)
 // ════════════════════════════════════════════════════════
 
 import {
@@ -33,60 +39,90 @@ export async function hentKamper(tid) {
 
 /**
  * En spiller sender inn et resultat.
- * Status endres ikke, så en sen innsending kan aldri gjøre en godkjent kamp
- * ugodkjent igjen.
- *   godkjenning: { resultat, ekstra } når kampen skal godkjennes med en gang
- *                (begge lag har sendt inn det samme)
+ * Forslaget lagres alltid (egen skriving). Skal kampen godkjennes med en gang
+ * (begge lag har sendt inn det samme), kommer godkjenningen som en egen skriving
+ * med versjon + 1. Har noen godkjent kampen i mellomtiden, avviser databasen
+ * godkjenningen, men forslaget er lagret.
+ *   godkjenning: { resultat, ekstra, versjon } versjon = kampens versjon slik telefonen ser den
  * → { iKo } se utenAVente
  */
-export function sendForslag(tid, kid, forslag, godkjenning = null) {
-  const data = { forslag: arrayUnion(forslag) };
+export async function sendForslag(tid, kid, forslag, godkjenning = null) {
+  const r = await utenAVente(updateDoc(kampRef(tid, kid), { forslag: arrayUnion(forslag) }));
   if (godkjenning) {
-    Object.assign(data, {
+    utenAVente(updateDoc(kampRef(tid, kid), {
       resultat: godkjenning.resultat,
       status: 'godkjent',
       godkjent: serverTimestamp(),
       igang: false,
+      versjon: (godkjenning.versjon ?? 0) + 1,
       ...(godkjenning.ekstra ?? {}),
-    });
+    }), 1500, { stille: true }).catch(e => console.info('[kamper] auto-godkjenning avvist', e?.code));
   }
-  return utenAVente(updateDoc(kampRef(tid, kid), data));
+  return r;
 }
 
 /**
- * Admin godkjenner (eller overskriver) et resultat.
- *   ekstra: f.eks. { lag1Id, lag2Id } for sluttspillkamper
+ * Admin godkjenner (eller retter) et resultat.
+ *   versjon: kampens versjon slik admin ser den
+ *   ekstra:  f.eks. { lag1Id, lag2Id } for sluttspillkamper
+ * Har noen andre godkjent eller rettet kampen etter at admin så den,
+ * avvises skrivingen (feilkode «permission-denied» fra reglene).
  * → { iKo } se utenAVente
  */
-export function godkjenn(tid, kid, { p1, p2 }, ekstra = {}) {
+export function godkjenn(tid, kid, { p1, p2 }, ekstra = {}, versjon = 0) {
   return utenAVente(updateDoc(kampRef(tid, kid), {
     resultat: { p1, p2 },
     status: 'godkjent',
     godkjent: serverTimestamp(),
     igang: false,
+    versjon: versjon + 1,
     ...ekstra,
   }));
 }
 
+/** Spilles kampen på en bane nå? (satt på, ikke sendt inn, ikke godkjent) */
+const paBane = k => !!(k?.igang && k?.bane && k.status !== 'godkjent' && !k.forslag?.length);
+
 /**
- * Setter en kamp på en bane bare hvis den ikke allerede spilles eller har resultat.
- * Brukes når ledige baner fylles av seg selv. → true hvis den ble satt på
+ * Setter en kamp på en bane – trygt selv om flere telefoner gjør det samtidig.
+ * Banen har et eget låsdokument (baner/{nr}). I én transaksjon sjekkes at
+ *   - kampen ikke allerede spilles eller har resultat
+ *   - banen er ledig (kampen som står på låsen er ferdig, eller ingen)
+ *   - ingen av lagene står på en annen bane
+ * Låsen trenger ikke ryddes: når kampen på banen er sendt inn, regnes banen som ledig.
+ *   antallBaner: alle banene (for å sjekke lagene)
+ *   lagIds:      [a, b] lagene i kampen
+ * → true hvis kampen ble satt på (krever nett)
  */
-export function settBaneHvisLedig(tid, kid, bane) {
-  const ref = kampRef(tid, kid);
+export function settPaBane(tid, kid, bane, antallBaner, lagIds) {
+  const kRef = kampRef(tid, kid);
+  const lasRef = nr => doc(db, SAMLING.TURNERINGER, tid, SAMLING.BANER, String(nr));
   return runTransaction(db, async tx => {
-    const snap = await tx.get(ref);
-    if (!snap.exists()) return false;
-    const k = snap.data();
-    if ((k.igang && k.bane) || k.status === 'godkjent' || k.forslag?.length) return false;
-    tx.update(ref, { bane, igang: true });
+    // Alle lesinger før skrivingene
+    const kSnap = await tx.get(kRef);
+    const laser = [];
+    for (let nr = 1; nr <= antallBaner; nr++) laser.push(await tx.get(lasRef(nr)));
+    const aktive = [];
+    for (const l of laser) {
+      const id = l.exists() ? l.data().kampId : null;
+      if (!id || id === kid) continue;
+      const a = await tx.get(kampRef(tid, id));
+      if (a.exists() && paBane(a.data())) aktive.push({ bane: Number(l.id), lag: a.data().paBaneLag ?? [] });
+    }
+    if (!kSnap.exists()) return false;
+    const k = kSnap.data();
+    if (paBane(k) || k.status === 'godkjent' || k.forslag?.length) return false;
+    if (aktive.some(a => a.bane === bane)) return false;
+    if (aktive.some(a => a.lag.some(id => lagIds.includes(id)))) return false;
+    tx.set(lasRef(bane), { kampId: kid });
+    tx.update(kRef, { bane, igang: true, paBaneLag: lagIds });
     return true;
   });
 }
 
-/** Setter en kamp på en bane (spilles nå), eller tar den av (bane = null). */
-export function settBane(tid, kid, bane) {
-  return utenAVente(updateDoc(kampRef(tid, kid), { bane: bane ?? null, igang: !!bane }));
+/** Tar en kamp av banen. Låsen frigjøres av seg selv (kampen er ikke lenger på banen). */
+export function taAvBane(tid, kid) {
+  return utenAVente(updateDoc(kampRef(tid, kid), { bane: null, igang: false }));
 }
 
 /** Ny referanse for en kamp (brukes i batcher). */

@@ -6,7 +6,7 @@ import { tilstand, megId } from './tilstand.js';
 import { esc, kobleHandlinger, medFortegn } from './felles-hjelpere.js';
 import { registrerSkjerm } from './felles-navigasjon.js';
 import { topp, standardHandlinger, tom, boks, adminKnapp } from './felles-visning.js';
-import { kvalResultat, brukSnitt, nivaaGrense, venterGodkjenning, gruppeData, lagTekst, spillerMap, rangererEtterGruppeplass } from './utregning.js';
+import { kvalResultat, forskjellForst, brukSnitt, nivaaGrense, venterGodkjenning, gruppeData, lagTekst, spillerMap, rangererEtterGruppeplass } from './utregning.js';
 import { erSumFormat } from './regel-kampformat.js';
 
 const el = () => document.getElementById('skjerm-tabell');
@@ -19,6 +19,7 @@ export function kvalTabellHtml(d, { meg = null, visGrense = true } = {}) {
   const snitt = brukSnitt(d);
   const sum = erSumFormat(d.turnering?.innstillinger?.kvalFormat);
   const gruppeplass = rangererEtterGruppeplass(d);
+  const rekkefolge = sum ? 'seire, så poeng' : forskjellForst(d) ? 'seire, så poengforskjell, så poeng' : 'seire, så poeng, så poengforskjell';
   const grense = nivaaGrense(d);
   const aktive = rader.filter(r => r.status !== 'trukket');
   const trukket = rader.filter(r => r.status === 'trukket');
@@ -47,8 +48,8 @@ export function kvalTabellHtml(d, { meg = null, visGrense = true } = {}) {
   html += '</div>';
   html += `<div class="hjelp sentrert">K = kamper · S = seire · ${snitt ? 'Snitt = poeng per kamp' : 'P = poeng'}${sum ? '' : ' · +/− = poengforskjell'}</div>`;
   html += gruppeplass
-    ? `<div class="hjelp sentrert">Rangert etter plass i gruppen: alle gruppevinnere først, så alle toere, og så videre. Innen samme plass: seire, så poeng${sum ? '' : ', så poengforskjell'}. G3·2 = nr. 2 i gruppe 3.</div>`
-    : `<div class="hjelp sentrert">Rangert på seire, så poeng${sum ? '' : ', så poengforskjell'}.</div>`;
+    ? `<div class="hjelp sentrert">Rangert etter plass i gruppen: alle gruppevinnere først, så alle toere, og så videre. Innen samme plass: ${rekkefolge}. G3·2 = nr. 2 i gruppe 3.</div>`
+    : `<div class="hjelp sentrert">Rangert på ${rekkefolge}.</div>`;
   if (snitt) {
     html += `<div class="hjelp sentrert">Regnes per kamp fordi ikke alle har like mange kamper.${minKamper > 1 ? ` Spillere med færre enn ${minKamper} kamper står etter de andre.` : ''}</div>`;
   }
@@ -103,7 +104,7 @@ function tegn(params = {}) {
     const n = Number(fane);
     const g = gruppeData(d, n);
     if (!g.antallLag) innhold = tom('Gruppespillet har ikke startet', 'Tabellene vises når lagene er satt sammen.');
-    else innhold = [1, 2].map(nr => `
+    else innhold = [1, 2].filter(nr => g[nr].lag.length).map(nr => `
       <div class="etikett">Gruppe ${nr}</div>
       ${gruppeTabellHtml(d, g[nr], { meg })}`).join('');
   }

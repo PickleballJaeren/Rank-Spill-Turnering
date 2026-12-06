@@ -2,7 +2,8 @@
 // regel-rangering.js — tabeller og rangering
 //
 // Kvalifisering (individuell):
-//   Til 11:          seire → poeng → poengforskjell → loddtrekning
+//   Til 11:          seire → poengforskjell → poeng → loddtrekning
+//                    (eldre turneringer: seire → poeng → poengforskjell)
 //   Fast poengsum:   seire → poeng → loddtrekning
 //   Ulikt antall kamper: samme rekkefølge, men som snitt per kamp.
 //   Da rangeres spillere med færre enn halvparten så mange kamper som
@@ -31,6 +32,7 @@ function tomRad(id, navn, status) {
  *   format:   kvalifiseringsformatet
  *   snitt:    true = ranger på snitt per kamp
  *   lodd:     { id: tall } fra loddtrekning
+ *   forskjellForst: true = poengforskjell før poeng (format «til»)
  *   minKamper: færre kamper enn dette → rangeres sist (bare ved snitt).
  *              Standard: halvparten av flest spilte kamper, rundet opp.
  *   gruppeAv:  Map(id → gruppe). Gis den, rangeres det etter plass i gruppen først.
@@ -38,7 +40,7 @@ function tomRad(id, navn, status) {
  * → { rader: [...], uavklart: [[id, id], ...], minKamper }
  *   uavklart = helt like uten lodd. Rader med fa: true har for få kamper.
  */
-export function kvalTabell({ spillere, kamper, format, snitt = false, lodd = {}, minKamper = null, gruppeAv = null }) {
+export function kvalTabell({ spillere, kamper, format, forskjellForst = false, snitt = false, lodd = {}, minKamper = null, gruppeAv = null }) {
   const rader = new Map(spillere.map(s => [s.id, tomRad(s.id, s.navn, s.status ?? 'aktiv')]));
   for (const k of kamper) {
     const r = k.resultat;
@@ -71,7 +73,8 @@ export function kvalTabell({ spillere, kamper, format, snitt = false, lodd = {},
     const d = snitt ? x.snittDiff : x.diff;
     const s = snitt ? x.snittSeire : x.seire;
     const nok = x.fa ? 0 : 1;
-    return format?.type === 'sum' ? [nok, s, p] : [nok, s, p, d];
+    if (format?.type === 'sum') return [nok, s, p];
+    return forskjellForst ? [nok, s, d, p] : [nok, s, p, d];
   };
   let like = (a, b) => nokler(a).every((v, i) => Math.abs(v - nokler(b)[i]) < 1e-9);
 

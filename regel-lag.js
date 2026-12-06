@@ -8,6 +8,7 @@
 // ════════════════════════════════════════════════════════
 
 import { stokk } from './regel-tilfeldig.js';
+import { MAKS_LAG_EN_GRUPPE } from './config.js';
 
 /**
  * Setter sammen makkere i én blokk.
@@ -92,11 +93,14 @@ export function byttSpillere(utkast, idA, idB) {
 /**
  * Fordeler lag i to grupper fram og tilbake etter Σ:
  * G1, G2, G2, G1, G1, G2, G2, G1 …  Gruppe 1 får det ekstra laget ved oddetall.
+ * Med 4–5 lag spilles det i én gruppe.
  * Lag utenfra står i gruppen admin har valgt.
  * → Map(lag → gruppe)  (nøkkel = lagets kode)
  */
 export function fordelGrupper(lag, plass) {
   const n = lag.length;
+  // Få lag: alle i én gruppe (alle mot alle) gir flere kamper og en riktigere tabell
+  if (n <= MAKS_LAG_EN_GRUPPE) return new Map(lag.map(l => [l.kode, 1]));
   const kap = { 1: Math.ceil(n / 2), 2: Math.floor(n / 2) };
   const ut = new Map();
   for (const l of lag) {

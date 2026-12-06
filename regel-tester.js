@@ -6,6 +6,7 @@
 import { validerResultat, TIL_11, TIL_15, sumFormat, autoPoeng, foreslaMotpoeng, skalAutoGodkjennes } from './regel-kampformat.js';
 import { lagProgram, kamperPerSpiller, lagGruppeProgram, fordelIGrupper, kamperPerSpillerGrupper } from './regel-kvalifisering.js';
 import { kvalTabell, gruppeTabell } from './regel-rangering.js';
+import { modusValg } from './regel-sluttspill.js';
 import { foreslaaNivaa1, delINivaa, sjekkDeling } from './regel-nivaa.js';
 import { lagUtkast, fordelGrupper, byttSpillere, flyttedeSpillere } from './regel-lag.js';
 import { alleMotAlle } from './regel-gruppespill.js';
@@ -219,11 +220,57 @@ export function kjorTester(logg = console.log) {
     lik(rader.map(r => r.id), ['y', 'z', 'x']);
   });
 
+  test('Rangering: poengforskjell før poeng (nye turneringer)', () => {
+    const spillere = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map(id => ({ id, navn: id }));
+    const kamper = [
+      { lag1: ['a', 'b'], lag2: ['c', 'd'], resultat: { p1: 15, p2: 13 } },
+      { lag1: ['e', 'f'], lag2: ['g', 'h'], resultat: { p1: 11, p2: 0 } },
+    ];
+    const ny = kvalTabell({ spillere, kamper, format: TIL_11, forskjellForst: true });
+    lik(ny.rader.slice(0, 2).map(r => r.id).sort(), ['e', 'f'], '11–0 foran 15–13');
+    const gammel = kvalTabell({ spillere, kamper, format: TIL_11 });
+    lik(gammel.rader.slice(0, 2).map(r => r.id).sort(), ['a', 'b'], 'eldre turneringer uendret');
+  });
+
+  test('Sluttspill 4–10 lag: alle lag får plass, og rangeringen går opp', () => {
+    for (let n = 4; n <= 10; n++) {
+      const gr1 = n <= 5 ? n : Math.ceil(n / 2), gr2 = n <= 5 ? 0 : n - gr1;
+      const plasser = { 1: Array.from({ length: gr1 }, (_, i) => `a${i + 1}`), 2: Array.from({ length: gr2 }, (_, i) => `b${i + 1}`) };
+      for (const modus of modusValg(n)) {
+        const o = oppsett(n, modus);
+        sann(o.kamper.length, `${n} ${modus} har kamper`);
+        const res = Object.fromEntries(o.kamper.map(k => [k.kode, { p1: 11, p2: 5 }]));
+        const r = sluttrangering(o, plasser, res);
+        const alle = r.flatMap(x => x.lagIds);
+        lik(alle.length, n, `${n} lag ${modus}: alle rangert`);
+        lik(new Set(alle).size, n, `${n} lag ${modus}: ingen dobbelt`);
+        lik(r[0].plass, 1);
+      }
+    }
+  });
+
+  test('Semifinaler direkte (6–7 lag): aldri to lag fra samme gruppe i semifinalen', () => {
+    for (const n of [6, 7]) {
+      const o = oppsett(n, 'semi');
+      for (const k of o.kamper.filter(x => x.runde === 'semi')) sann(k.a.g !== k.b.g, `${n} lag ${k.kode}`);
+    }
+  });
+
+  test('4–5 lag spiller i én gruppe', () => {
+    const plass = new Map();
+    const lag = n => Array.from({ length: n }, (_, i) => ({ kode: `L${i + 1}`, spillere: [`x${i}`, `y${i}`] }));
+    lik([...fordelGrupper(lag(5), plass).values()], [1, 1, 1, 1, 1]);
+    lik([...fordelGrupper(lag(6), plass).values()].filter(g => g === 1).length, 3);
+  });
+
   // ── Nivå og lag ──
   test('Foreslått nivå 1', () => {
-    lik([24, 26, 28, 30, 32].map(foreslaaNivaa1), [12, 14, 16, 16, 16]);
+    lik([24, 26, 28, 30, 32].map(foreslaaNivaa1), [12, 14, 16, 16, 16], 'uendret for 24–32');
+    lik([8, 12, 14, 16, 18, 20, 22, 34, 36, 40].map(foreslaaNivaa1), [8, 12, 14, 8, 10, 10, 12, 18, 18, 20]);
     sann(sjekkDeling(30, 16).ok);
-    sann(!sjekkDeling(30, 18).ok);
+    sann(!sjekkDeling(30, 22).ok, '11 lag er for mange');
+    sann(sjekkDeling(12, 12).ok && sjekkDeling(12, 12).ettNivaa, 'ett nivå');
+    for (let n = 8; n <= 40; n += 2) sann(sjekkDeling(n, foreslaaNivaa1(n)).ok, `${n} spillere`);
   });
   test('Seedet sammensetting og grupper (16 i nivå 1)', () => {
     const ids = Array.from({ length: 30 }, (_, i) => `p${i + 1}`);

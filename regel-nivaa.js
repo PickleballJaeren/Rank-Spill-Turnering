@@ -1,17 +1,20 @@
 // ════════════════════════════════════════════════════════
 // regel-nivaa.js — deling i nivå 1 og 2, og puljer
 //
-// Nivå 1 får inntil 16 spillere og nivå 2 resten, slik at hvert
-// nivå får 6, 7 eller 8 lag (12, 14 eller 16 spillere).
+// Hvert nivå har 4–10 lag (8–20 spillere).
+//   8–14 spillere:  ett nivå
+//   16–22 spillere: to nivåer, så likt som mulig (nivå 1 størst)
+//   24–32 spillere: nivå 1 inntil 16, nivå 2 resten (som før)
+//   34–40 spillere: to nivåer, så likt som mulig
 // Et lag utenfra teller med i nivået det legges i.
 // ════════════════════════════════════════════════════════
 
 import { MIN_LAG_PER_NIVAA, MAKS_LAG_PER_NIVAA } from './config.js';
 
-const MIN = MIN_LAG_PER_NIVAA * 2;   // 12 spillere
-const MAKS = MAKS_LAG_PER_NIVAA * 2; // 16 spillere
+const MIN = MIN_LAG_PER_NIVAA * 2;   // 8 spillere
+const MAKS = MAKS_LAG_PER_NIVAA * 2; // 20 spillere
 
-/** Er et nivå med så mange spillere gyldig (6–8 lag)? */
+/** Er et nivå med så mange spillere gyldig (4–10 lag)? */
 export function gyldigNivaa(antall) {
   return antall % 2 === 0 && antall >= MIN && antall <= MAKS;
 }
@@ -19,24 +22,28 @@ export function gyldigNivaa(antall) {
 /**
  * Foreslår antall spillere i nivå 1.
  *   totalt = alle spillere inkludert et eventuelt lag utenfra
- * 24 → 12, 26 → 14, 28 → 16, 30 → 16, 32 → 16
+ * 12 → 12 (ett nivå), 16 → 8, 20 → 10, 22 → 12, 24 → 12, 28 → 16, 32 → 16, 36 → 18
  */
 export function foreslaaNivaa1(totalt) {
-  for (let n = MAKS; n >= MIN; n -= 2) {
-    if (totalt - n >= MIN) return n;
+  const likt = () => Math.min(MAKS, 2 * Math.ceil(totalt / 4));
+  if (totalt <= 14) return totalt;                 // ett nivå
+  if (totalt <= 22 || totalt > 32) return likt();
+  for (let n = 16; n >= 12; n -= 2) {              // 24–32: som før
+    if (totalt - n >= 12) return n;
   }
-  return Math.min(MAKS, Math.max(2, 2 * Math.ceil(totalt / 4)));
+  return likt();
 }
 
 /** Sjekker en nivådeling og forklarer hva som er galt. */
 export function sjekkDeling(totalt, nivaa1) {
   const nivaa2 = totalt - nivaa1;
+  const ettNivaa = nivaa2 === 0;
   const feil = [];
   if (nivaa1 % 2 !== 0) feil.push('Nivå 1 må ha et partall spillere.');
   if (nivaa2 % 2 !== 0) feil.push('Nivå 2 må ha et partall spillere.');
-  if (!gyldigNivaa(nivaa1)) feil.push(`Nivå 1 må ha ${MIN}–${MAKS} spillere (6–8 lag).`);
-  if (!gyldigNivaa(nivaa2)) feil.push(`Nivå 2 må ha ${MIN}–${MAKS} spillere (6–8 lag).`);
-  return { ok: feil.length === 0, feil, nivaa1, nivaa2, lag1: nivaa1 / 2, lag2: nivaa2 / 2 };
+  if (!gyldigNivaa(nivaa1)) feil.push(`Nivå 1 må ha ${MIN}–${MAKS} spillere (${MIN / 2}–${MAKS / 2} lag).`);
+  if (!ettNivaa && !gyldigNivaa(nivaa2)) feil.push(`Nivå 2 må ha ${MIN}–${MAKS} spillere (${MIN / 2}–${MAKS / 2} lag).`);
+  return { ok: feil.length === 0, feil, nivaa1, nivaa2, lag1: nivaa1 / 2, lag2: nivaa2 / 2, ettNivaa };
 }
 
 /**

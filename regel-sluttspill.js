@@ -1,5 +1,8 @@
 // ════════════════════════════════════════════════════════
-// regel-sluttspill.js — sluttspill for 6, 7 og 8 lag
+// regel-sluttspill.js — sluttspill for 4–10 lag
+//
+// 4–5 lag spiller gruppespillet i én gruppe (bare gruppe 1).
+// 6–10 lag spiller i to grupper (gruppe 1 har det ekstra laget ved oddetall).
 //
 // Hver kamp beskrives med hvor lagene kommer fra:
 //   { g: 1, p: 2 }   nr. 2 i gruppe 1
@@ -14,17 +17,28 @@ const T = kode => ({ t: kode });
 const kamp = (kode, navn, runde, a, b, vinnerPlass = null, taperPlass = null) =>
   ({ kode, navn, runde, a, b, vinnerPlass, taperPlass });
 
-/** Hvilke modus som finnes for et antall lag. */
+/**
+ * Hvilke modus som finnes for et antall lag. Det første er anbefalt.
+ *   semi:  semifinaler direkte (1–4 og 2–3 i én gruppe, 1A–2B og 1B–2A i to)
+ *   fast:  semifinaler med krysskamper først (6 lag) / rene plasseringskamper (4 lag)
+ *   1mot1: plasseringskamper på tvers av gruppene
+ *   kryss: kvartfinaler
+ */
 export function modusValg(antallLag) {
-  if (antallLag === 6) return ['fast'];
-  if (antallLag === 7 || antallLag === 8) return ['1mot1', 'kryss'];
+  if (antallLag === 4) return ['semi', 'fast'];
+  if (antallLag === 5) return ['semi'];
+  if (antallLag === 6) return ['semi', 'fast'];
+  if (antallLag === 7) return ['semi', 'kryss', '1mot1'];
+  if (antallLag === 8) return ['kryss', '1mot1'];
+  if (antallLag === 9 || antallLag === 10) return ['kryss'];
   return [];
 }
 
 export function modusTekst(modus, antallLag) {
-  if (modus === 'fast') return 'Semifinaler med kryss';
+  if (modus === 'semi') return antallLag <= 5 ? 'Semifinaler 1–4 · 2–3' : 'Semifinaler 1A–2B · 1B–2A';
+  if (modus === 'fast') return antallLag === 4 ? 'Finale 1–2 · bronse 3–4' : 'Krysskamper, så semifinaler';
   if (modus === '1mot1') return '1 mot 1';
-  if (modus === 'kryss') return antallLag === 7 ? 'Kryss 1–4 · 2–3 · 3–2' : 'Kryss 1–4 · 2–3';
+  if (modus === 'kryss') return antallLag === 7 ? 'Kryss 1–4 · 2–3 · 3–2' : 'Kvartfinaler 1–4 · 2–3';
   return '';
 }
 
@@ -45,6 +59,44 @@ export const RUNDER = [
  * → { kamper: [...], direkte: [{ kilde, tekst }], faste: [{ kilde, plass }], deltPlass }
  */
 export function oppsett(antallLag, modus) {
+  // ── Én gruppe (4–5 lag) ──
+  if ((antallLag === 4 || antallLag === 5) && modus === 'semi') {
+    return {
+      kamper: [
+        kamp('S1', 'Semifinale 1', 'semi', G(1, 1), G(1, 4)),
+        kamp('S2', 'Semifinale 2', 'semi', G(1, 2), G(1, 3)),
+        kamp('F', 'Finale', 'finale', V('S1'), V('S2'), 1, 2),
+        kamp('B', 'Bronsefinale', 'finale', T('S1'), T('S2'), 3, 4),
+      ], direkte: [], faste: antallLag === 5 ? [{ kilde: G(1, 5), plass: 5 }] : [],
+    };
+  }
+  if (antallLag === 4 && modus === 'fast') {
+    return {
+      kamper: [
+        kamp('F', 'Finale', 'finale', G(1, 1), G(1, 2), 1, 2),
+        kamp('B', 'Bronsefinale', 'finale', G(1, 3), G(1, 4), 3, 4),
+      ], direkte: [], faste: [],
+    };
+  }
+  // ── To grupper, semifinaler direkte (6–7 lag): aldri to lag fra samme gruppe i semifinalen ──
+  if ((antallLag === 6 || antallLag === 7) && modus === 'semi') {
+    return {
+      kamper: [
+        kamp('S1', 'Semifinale 1', 'semi', G(1, 1), G(2, 2)),
+        kamp('S2', 'Semifinale 2', 'semi', G(2, 1), G(1, 2)),
+        kamp('F', 'Finale', 'finale', V('S1'), V('S2'), 1, 2),
+        kamp('B', 'Bronsefinale', 'finale', T('S1'), T('S2'), 3, 4),
+        kamp('P5', 'Kamp om 5. plass', 'plass', G(1, 3), G(2, 3), 5, 6),
+      ], direkte: [], faste: antallLag === 7 ? [{ kilde: G(1, 4), plass: 7 }] : [],
+    };
+  }
+  // ── 9–10 lag: kvartfinaler for topp 4 i hver gruppe, som med 8 lag ──
+  if ((antallLag === 9 || antallLag === 10) && modus === 'kryss') {
+    const atte = oppsett(8, 'kryss');
+    return antallLag === 10
+      ? { ...atte, kamper: [...atte.kamper, kamp('P9', 'Kamp om 9. plass', 'plass', G(1, 5), G(2, 5), 9, 10)] }
+      : { ...atte, faste: [{ kilde: G(1, 5), plass: 9 }] };
+  }
   if (antallLag === 8 && modus === '1mot1') {
     return {
       kamper: [

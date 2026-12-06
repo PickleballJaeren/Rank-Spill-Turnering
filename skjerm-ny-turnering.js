@@ -199,8 +199,8 @@ function tegn() {
         <div class="config-etikett">Rangering etter kvalifiseringen</div>
         ${velger('kvalRangering', s.kvalRangering, [['gruppeplass', 'Plass i gruppen først'], ['samlet', 'Én samlet tabell']])}
         <div class="hjelp">${s.kvalRangering === 'gruppeplass'
-          ? 'Alle gruppevinnere først, så alle toere, og så videre. Innen samme plass avgjør seire, så poeng. En toer kommer alltid foran en treer.'
-          : 'Alle spillerne sammenlignes direkte på seire, så poeng. Plassen i gruppen teller ikke i seg selv.'}</div>
+          ? 'Alle gruppevinnere først, så alle toere, og så videre. Innen samme plass avgjør seire, så poengforskjell. En toer kommer alltid foran en treer.'
+          : 'Alle spillerne sammenlignes direkte på seire, så poengforskjell. Plassen i gruppen teller ikke i seg selv.'}</div>
       </div></div>
 
       <div class="etikett">Nivåer</div>
@@ -312,7 +312,7 @@ const handlinger = {
     if (x.forLiten) return toast('Hver gruppe må ha minst 4 spillere.', 'advarsel');
     if (s.utenfra && (!s.utenfraNavn1.trim() || !s.utenfraNavn2.trim())) return toast('Fyll inn navnene på laget utenfra.', 'advarsel');
     if (!x.deling.ok) {
-      const videre = await bekreft({ tittel: 'Nivåene går ikke opp', tekst: `${esc(x.deling.feil.join(' '))}<br><br>Sluttspillet støtter 6–8 lag per nivå. Vil du opprette likevel?`, ok: 'Opprett likevel' });
+      const videre = await bekreft({ tittel: 'Nivåene går ikke opp', tekst: `${esc(x.deling.feil.join(' '))}<br><br>Sluttspillet støtter 4–10 lag per nivå. Vil du opprette likevel?`, ok: 'Opprett likevel' });
       if (!videre) return;
     }
     const klubb = tilstand().klubb;
@@ -333,6 +333,7 @@ const handlinger = {
             baner: s.baner,
             kvalGrupper: s.baner,
             kvalRangering: s.kvalRangering,
+            kvalRekkefolge: 'forskjell',
             autoRunde: s.autoRunde === 'ja',
             autoBaner: s.autoBaner === 'ja',
             runder: s.runder,

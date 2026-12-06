@@ -43,13 +43,14 @@ function tegn(params = {}) {
 
   const gruppe = nr => {
     const gr = g[nr];
+    if (!gr.lag.length) return '';
     const kamper = gr.kamper.map(k => {
       const a = g.lm.get(k.lag1Id)?.kode ?? '', b = g.lm.get(k.lag2Id)?.kode ?? '';
       return kampKort(d, k, { meg, sm, tittel: `${a} – ${b}` });
     }).join('');
     return `
       <div class="kort gruppe-kort">
-        <div class="gruppe-hode"><h2 class="gruppe-tittel g${nr}">Gruppe ${nr}</h2>
+        <div class="gruppe-hode"><h2 class="gruppe-tittel g${nr}">${g[2].lag.length ? `Gruppe ${nr}` : 'Alle mot alle'}</h2>
           <span class="dempet">${gr.kamper.filter(k => k.status === 'godkjent').length} av ${gr.kamper.length} kamper</span></div>
         ${gruppeTabellHtml(d, gr, { meg })}
         <div class="under-etikett" style="padding:10px 14px 4px">Kamper</div>

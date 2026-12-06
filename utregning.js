@@ -116,6 +116,15 @@ export function brukSnitt(d) {
   return !kamperPerSpiller(sp.length, t.innstillinger?.baner ?? 6, runder).likt;
 }
 
+/**
+ * Avgjør poengforskjell før poeng ved like mange seire?
+ * Nye turneringer lagrer innstillinger.kvalRekkefolge = 'forskjell'.
+ * Eldre turneringer har ikke feltet og beholder «poeng først».
+ */
+export function forskjellForst(d) {
+  return d.turnering?.innstillinger?.kvalRekkefolge === 'forskjell';
+}
+
 /** Rangeres kvalifiseringen etter plass i gruppen først? (bare når det spilles i grupper) */
 export function rangererEtterGruppeplass(d) {
   const i = d.turnering?.innstillinger;
@@ -134,6 +143,7 @@ export function kvalResultat(d) {
     spillere: kvalSpillere(d),
     kamper: kvalKamper(d).filter(k => k.status === 'godkjent' && k.resultat),
     format: t?.innstillinger?.kvalFormat,
+    forskjellForst: forskjellForst(d),
     snitt: brukSnitt(d),
     lodd: t?.lodd ?? {},
     gruppeAv: rangererEtterGruppeplass(d) ? new Map(kvalSpillere(d).map(s => [s.id, s.kvalGruppe])) : null,
@@ -251,7 +261,8 @@ export function gruppeData(d, nivaa) {
       const ferdig = lag.length > 1 && kamper.length === antallKamper(lag.length) && kamper.every(k => k.status === 'godkjent');
       ut[g] = { lag, kamper, tabell, ferdig };
     }
-    ut.ferdig = ut[1].ferdig && ut[2].ferdig;
+    const medLag = [1, 2].filter(g => ut[g].lag.length);
+    ut.ferdig = medLag.length > 0 && medLag.every(g => ut[g].ferdig);
     ut.uavklart = [...ut[1].tabell.uavklart, ...ut[2].tabell.uavklart];
     ut.antallLag = lagINivaa.length;
     ut.lm = lm;

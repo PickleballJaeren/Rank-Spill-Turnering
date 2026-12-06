@@ -14,7 +14,7 @@ import { esc, medFortegn } from './felles-hjelpere.js';
 import { registrerSkjerm } from './felles-navigasjon.js';
 import { tegnQr } from './felles-deling.js';
 import { lenkeTilTurnering } from './felles-valg.js';
-import { brukSnitt, rangererEtterGruppeplass, kvalResultat } from './utregning.js';
+import { brukSnitt, rangererEtterGruppeplass, kvalResultat, forskjellForst } from './utregning.js';
 import { erSumFormat } from './regel-kampformat.js';
 import {
   visningerNa, faseTekst, kvalBaner, kvalTabellDelt, lagBaner, koen, fremdrift, gruppeTabeller,
@@ -134,7 +134,7 @@ function visKvalTabell(d) {
       ${rader.map(rad).join('') || '<div class="ss-dempet" style="padding: 12px 8px">Ingen</div>'}
     </div>`;
   const forklaring = [
-    gp ? 'Plass i gruppen først, så seire og poeng · G3·1 = vinner av gruppe 3' : `Seire, så poeng${sum ? '' : ', så poengforskjell'}`,
+    gp ? 'Plass i gruppen først, så seire · G3·1 = vinner av gruppe 3' : sum ? 'Seire, så poeng' : forskjellForst(d) ? 'Seire, så poengforskjell, så poeng' : 'Seire, så poeng, så poengforskjell',
     snitt ? `per kamp${minKamper > 1 ? ` · under ${minKamper} kamper står sist` : ''}` : '',
   ].filter(Boolean).join(' · ');
   return {

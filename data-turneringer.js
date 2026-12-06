@@ -168,7 +168,7 @@ export async function opprettTurnering({ data, spillerNavn, kvalGrupper = null, 
 }
 
 /**
- * Sletter en turnering for godt, med spillere, kamper og lag.
+ * Sletter en turnering for godt, med spillere, kamper, lag og banelåser.
  * (Firestore sletter ikke undersamlinger av seg selv.)
  *
  * Reglene i databasen tillater bare sletting av en turnering som først er
@@ -180,7 +180,7 @@ export async function slettTurnering(tid) {
   const tRef = doc(db, SAMLING.TURNERINGER, tid);
   await updateDoc(tRef, { slettes: true });
   const refs = [];
-  for (const navn of [SAMLING.SPILLERE, SAMLING.KAMPER, SAMLING.LAG]) {
+  for (const navn of [SAMLING.SPILLERE, SAMLING.KAMPER, SAMLING.LAG, SAMLING.BANER]) {
     const snap = await getDocs(collection(tRef, navn));
     refs.push(...snap.docs.map(d => d.ref));
   }
