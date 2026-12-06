@@ -83,6 +83,7 @@
 .arkiv-kort-dato { display: block; font-size: 14px; color: var(--muted2); margin-top: 2px; }
 .under-etikett.n1 { color: var(--green2); }
 .under-etikett.n2 { color: var(--orange2); }
+.knapp-slett { margin-top: 16px; color: var(--red2); border-color: rgba(220,38,38,.35); }
 
 /* ── Grupper i kvalifiseringen ── */
 .kval-gruppe { background: var(--navy2); border: 1px solid var(--border); border-radius: 14px; padding: 10px 12px; margin-bottom: 8px; }

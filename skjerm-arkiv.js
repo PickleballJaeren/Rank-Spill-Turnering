@@ -5,7 +5,9 @@
 import { tilstand } from './tilstand.js';
 import { esc, ikon, kobleHandlinger, datoTekst } from './felles-hjelpere.js';
 import { registrerSkjerm } from './felles-navigasjon.js';
-import { visFeil } from './felles-meldinger.js';
+import { visFeil, bekreft, toast } from './felles-meldinger.js';
+import { erAdmin, krevAdmin } from './felles-admin.js';
+import { slettTurnering } from './data-turneringer.js';
 import { topp, standardHandlinger, tom, kampKort } from './felles-visning.js';
 import { faseNavn, kvalKamper, kampSted, spillerMap, gruppeData } from './utregning.js';
 import { hentSpillere } from './data-spillere.js';
@@ -20,6 +22,7 @@ let apen = null;              // id for turneringen som er åpnet
 let fane = 'resultat';
 const buffer = new Map();     // id → { spillere, kamper, lag }
 const laster = new Set();
+let sletter = null;           // id for turneringen som slettes nå
 
 async function last(t) {
   if (buffer.has(t.id) || laster.has(t.id)) return;
@@ -70,7 +73,10 @@ function detalj(t) {
     const andre = d.kamper.filter(k => k.fase !== 'kval').sort((a, b) => (a.fase === 'gruppe' ? 0 : 1) - (b.fase === 'gruppe' ? 0 : 1) || (a.nivaa ?? 0) - (b.nivaa ?? 0) || (a.rekkefolge ?? a.runde ?? 0) - (b.rekkefolge ?? b.runde ?? 0));
     innhold = [...kv, ...andre].map(k => kampKort(d, k, { sm, klikk: false, tittel: kampSted(d, k) })).join('') || tom('Ingen kamper');
   }
-  return `<div class="faner">${faner}</div><div class="stabel">${innhold}</div>`;
+  const slett = erAdmin()
+    ? `<button type="button" class="knapp knapp-omriss knapp-slett" data-h="slett" data-id="${t.id}" ${sletter ? 'disabled' : ''}>${sletter === t.id ? 'Sletter…' : `${ikon('soppel', 18)} Slett turneringen`}</button>`
+    : '';
+  return `<div class="faner">${faner}</div><div class="stabel">${innhold}</div>${slett}`;
 }
 
 function tegn() {
@@ -107,6 +113,32 @@ const handlinger = {
   ...standardHandlinger(),
   apne: e => { apen = apen === e.dataset.id ? null : e.dataset.id; fane = 'resultat'; tegn(); },
   fane: e => { fane = e.dataset.f; tegn(); },
+  slett: async e => {
+    const t = (tilstand().turneringer ?? []).find(x => x.id === e.dataset.id);
+    if (!t || sletter) return;
+    if (!(await krevAdmin('Slett turnering'))) return;
+    const pagar = t.fase !== 'ferdig';
+    const ok = await bekreft({
+      tittel: 'Slette turneringen?',
+      tekst: `«${esc(t.navn)}»${t.dato ? ` (${esc(datoTekst(t.dato))})` : ''} slettes for godt, med alle spillere, kamper og resultater.`
+        + (pagar ? '<br><br><strong>Turneringen pågår.</strong> Alle som følger den, mister den.' : '')
+        + '<br><br><strong>Kan ikke angres.</strong>',
+      ok: 'Slett',
+      fare: true,
+    });
+    if (!ok) return;
+    sletter = t.id; tegn();
+    try {
+      await slettTurnering(t.id);
+      buffer.delete(t.id);
+      if (apen === t.id) apen = null;
+      toast(`«${t.navn}» er slettet`);
+    } catch (feil) {
+      visFeil(feil, 'Kunne ikke slette turneringen');
+    } finally {
+      sletter = null; tegn();
+    }
+  },
 };
 
 registrerSkjerm('arkiv', { tegn, meny: 'arkiv' });

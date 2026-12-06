@@ -96,3 +96,18 @@ export async function opprettTurnering({ data, spillerNavn, kvalGrupper = null, 
   await skrivIBolker(ops);
   return tRef.id;
 }
+
+/**
+ * Sletter en turnering for godt, med spillere, kamper og lag.
+ * (Firestore sletter ikke undersamlinger av seg selv.)
+ */
+export async function slettTurnering(tid) {
+  const tRef = doc(db, SAMLING.TURNERINGER, tid);
+  const ops = [];
+  for (const navn of [SAMLING.SPILLERE, SAMLING.KAMPER, SAMLING.LAG]) {
+    const snap = await getDocs(collection(tRef, navn));
+    for (const d of snap.docs) ops.push(b => b.delete(d.ref));
+  }
+  ops.push(b => b.delete(tRef)); // turneringen sist, så den ikke forsvinner før alt annet er borte
+  await skrivIBolker(ops);
+}
