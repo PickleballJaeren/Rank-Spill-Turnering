@@ -116,6 +116,12 @@ export function brukSnitt(d) {
   return !kamperPerSpiller(sp.length, t.innstillinger?.baner ?? 6, runder).likt;
 }
 
+/** Rangeres kvalifiseringen etter plass i gruppen først? (bare når det spilles i grupper) */
+export function rangererEtterGruppeplass(d) {
+  const i = d.turnering?.innstillinger;
+  return !!i?.kvalGrupper && i?.kvalRangering === 'gruppeplass';
+}
+
 /**
  * Kvalifiseringstabellen.
  * Når kvalifiseringen er avsluttet, vises spillerne i rekkefølgen som ble
@@ -130,6 +136,7 @@ export function kvalResultat(d) {
     format: t?.innstillinger?.kvalFormat,
     snitt: brukSnitt(d),
     lodd: t?.lodd ?? {},
+    gruppeAv: rangererEtterGruppeplass(d) ? new Map(kvalSpillere(d).map(s => [s.id, s.kvalGruppe])) : null,
   });
   const rek = t?.rekkefolge;
   if (t && t.fase !== 'kvalifisering' && rek?.length) {

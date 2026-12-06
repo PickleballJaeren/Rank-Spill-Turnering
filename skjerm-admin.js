@@ -110,6 +110,10 @@ function kvalHandlinger(d) {
     : h.uferdige.length ? `${h.uferdige.length} kamp${h.uferdige.length > 1 ? 'er' : ''} er ikke godkjent`
     : h.uavklart.length ? 'Trekk lodd først' : 'Nivåinndeling og sammensetting av lag';
   html += meny('avsluttKval', 'personer', 'Avslutt kvalifisering', grunn, { klasse: 'lilla', av: !kanAvslutte });
+  if (d.turnering.innstillinger?.kvalGrupper) {
+    const gp = d.turnering.innstillinger?.kvalRangering === 'gruppeplass';
+    html += meny('kvalRangering', 'tabell', 'Rangering', gp ? 'Plass i gruppen først' : 'Én samlet tabell');
+  }
   html += meny('trekk', 'logUt', 'Spiller må gå', 'Beholder resultatene, tas ut av resten');
   html += meny('leggTil', 'pluss', 'Sen ankomst', 'Legges inn i rundene som gjenstår');
   return html;
@@ -305,6 +309,22 @@ const handlinger = {
   avsluttTurnering: async () => {
     const ok = await bekreft({ tittel: 'Avslutte turneringen?', tekst: 'Resultatet lagres i arkivet.', ok: 'Avslutt' });
     if (ok) kjor('Kunne ikke avslutte', async () => { await avsluttTurnering(tilstand()); toast('Turneringen er avsluttet'); naviger('arkiv'); });
+  },
+  kvalRangering: async () => {
+    const naa = tilstand().turnering.innstillinger?.kvalRangering === 'gruppeplass' ? 'gruppeplass' : 'samlet';
+    const valg = await velg({
+      tittel: 'Rangering etter kvalifiseringen',
+      tekst: 'Bestemmer rekkefølgen i tabellen, og dermed hvem som går til nivå 1.',
+      valg: [
+        { tekst: 'Plass i gruppen først', under: `Alle gruppevinnere, så alle toere …${naa === 'gruppeplass' ? ' · brukes nå' : ''}`, verdi: 'gruppeplass' },
+        { tekst: 'Én samlet tabell', under: `Alle sammenlignes direkte${naa === 'samlet' ? ' · brukes nå' : ''}`, verdi: 'samlet' },
+      ],
+    });
+    if (!valg || valg === naa) return;
+    kjor('Kunne ikke endre rangering', async () => {
+      await endreFormat(tilstand(), 'kvalRangering', valg);
+      toast(valg === 'gruppeplass' ? 'Rangeres etter plass i gruppen' : 'Rangeres i én samlet tabell');
+    });
   },
   format: () => {
     const d = tilstand();

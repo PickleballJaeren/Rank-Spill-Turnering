@@ -9,6 +9,10 @@
 //   den som har spilt flest, etter de andre (én god kamp skal ikke
 //   gi førsteplass).
 //
+//   Med gruppeAv (kvalifisering i grupper, «plass i gruppen først»):
+//   alle gruppevinnere først, så alle toere osv. Innen samme plass
+//   brukes rekkefølgen over (seire → poeng → …).
+//
 // Gruppespill (lag, 1 poeng per seier):
 //   seire → innbyrdes oppgjør → poengforskjell → scorede poeng → loddtrekning
 //
@@ -29,10 +33,12 @@ function tomRad(id, navn, status) {
  *   lodd:     { id: tall } fra loddtrekning
  *   minKamper: færre kamper enn dette → rangeres sist (bare ved snitt).
  *              Standard: halvparten av flest spilte kamper, rundet opp.
+ *   gruppeAv:  Map(id → gruppe). Gis den, rangeres det etter plass i gruppen først.
+ *              Radene får da gruppe og gruppePlass.
  * → { rader: [...], uavklart: [[id, id], ...], minKamper }
  *   uavklart = helt like uten lodd. Rader med fa: true har for få kamper.
  */
-export function kvalTabell({ spillere, kamper, format, snitt = false, lodd = {}, minKamper = null }) {
+export function kvalTabell({ spillere, kamper, format, snitt = false, lodd = {}, minKamper = null, gruppeAv = null }) {
   const rader = new Map(spillere.map(s => [s.id, tomRad(s.id, s.navn, s.status ?? 'aktiv')]));
   for (const k of kamper) {
     const r = k.resultat;
@@ -67,7 +73,7 @@ export function kvalTabell({ spillere, kamper, format, snitt = false, lodd = {},
     const nok = x.fa ? 0 : 1;
     return format?.type === 'sum' ? [nok, s, p] : [nok, s, p, d];
   };
-  const like = (a, b) => nokler(a).every((v, i) => Math.abs(v - nokler(b)[i]) < 1e-9);
+  let like = (a, b) => nokler(a).every((v, i) => Math.abs(v - nokler(b)[i]) < 1e-9);
 
   liste.sort((a, b) => {
     const na = nokler(a), nb = nokler(b);
@@ -78,6 +84,22 @@ export function kvalTabell({ spillere, kamper, format, snitt = false, lodd = {},
     if (lb !== undefined && la === undefined) return 1;
     return String(a.navn).localeCompare(String(b.navn), 'nb');
   });
+
+  if (gruppeAv) {
+    // Plass i egen gruppe ut fra den samlede rekkefølgen
+    const teller = new Map();
+    for (const x of liste) {
+      x.gruppe = gruppeAv.get(x.id) ?? null;
+      if (x.status === 'trukket') { x.gruppePlass = Infinity; continue; }
+      const n = (teller.get(x.gruppe) ?? 0) + 1;
+      teller.set(x.gruppe, n);
+      x.gruppePlass = n;
+    }
+    const pos = new Map(liste.map((x, i) => [x.id, i]));
+    liste.sort((a, b) => a.gruppePlass - b.gruppePlass || pos.get(a.id) - pos.get(b.id));
+    const likeTall = like;
+    like = (a, b) => a.gruppePlass === b.gruppePlass && likeTall(a, b);
+  }
 
   return { rader: liste, uavklart: finnUavklarte(liste, like, lodd), minKamper: grense };
 }

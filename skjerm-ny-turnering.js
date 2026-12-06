@@ -36,6 +36,7 @@ const nyttSkjema = () => ({
   utenfraNivaa: 2,
   utenfraGruppe: 2,
   gruppeAv: {},          // navn → gruppe (0, 1, …) i kvalifiseringen
+  kvalRangering: 'gruppeplass', // 'gruppeplass' | 'samlet'
 });
 let s = nyttSkjema();
 let valgtNavn = null;   // spiller som er valgt for bytte/flytting i gruppene
@@ -191,6 +192,13 @@ function tegn() {
       <div class="etikett">Grupper i kvalifiseringen</div>
       <div class="hjelp" style="margin-bottom:10px">Én gruppe per bane. Spillerne spiller bare innad i gruppen sin – med 5 i gruppen spiller alle med alle én gang. Trykk på to spillere for å bytte dem.</div>
       <div id="nt-grupper"></div>
+      <div class="kort" style="margin-top:12px"><div class="kort-innhold stabel">
+        <div class="config-etikett">Rangering etter kvalifiseringen</div>
+        ${velger('kvalRangering', s.kvalRangering, [['gruppeplass', 'Plass i gruppen først'], ['samlet', 'Én samlet tabell']])}
+        <div class="hjelp">${s.kvalRangering === 'gruppeplass'
+          ? 'Alle gruppevinnere først, så alle toere, og så videre. Innen samme plass avgjør seire, så poeng. En toer kommer alltid foran en treer.'
+          : 'Alle spillerne sammenlignes direkte på seire, så poeng. Plassen i gruppen teller ikke i seg selv.'}</div>
+      </div></div>
 
       <div class="etikett">Nivåer</div>
       <div class="kort"><div class="kort-innhold stabel">
@@ -306,6 +314,7 @@ const handlinger = {
           innstillinger: {
             baner: s.baner,
             kvalGrupper: s.baner,
+            kvalRangering: s.kvalRangering,
             runder: s.runder,
             nivaa1: nivaa1(),
             kvalFormat,

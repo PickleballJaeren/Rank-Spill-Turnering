@@ -171,6 +171,32 @@ export function kjorTester(logg = console.log) {
     lik(rader.slice(0, 2).map(r => r.id).sort(), ['a', 'b']);
     lik(rader.findIndex(r => r.id === 'sen') >= 4, true, 'sen står etter de med nok kamper');
   });
+  test('Plass i gruppen først: alle vinnere, så alle toere', () => {
+    // Gruppe 1 har lave poeng, gruppe 2 høye. Samlet ville hele gruppe 2 kommet først.
+    const spillere = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map(id => ({ id, navn: id }));
+    const gruppeAv = new Map([['a', 1], ['b', 1], ['c', 1], ['d', 1], ['e', 2], ['f', 2], ['g', 2], ['h', 2]]);
+    const kamper = [
+      { lag1: ['a', 'b'], lag2: ['c', 'd'], resultat: { p1: 11, p2: 0 } },
+      { lag1: ['a', 'c'], lag2: ['b', 'd'], resultat: { p1: 11, p2: 0 } },
+      { lag1: ['e', 'f'], lag2: ['g', 'h'], resultat: { p1: 15, p2: 13 } },
+      { lag1: ['e', 'g'], lag2: ['f', 'h'], resultat: { p1: 15, p2: 13 } },
+    ];
+    const samlet = kvalTabell({ spillere, kamper, format: TIL_11 });
+    lik(samlet.rader.slice(0, 2).map(r => r.id).sort(), ['a', 'e']);
+    lik(samlet.rader[2].id, 'f', 'samlet: f (1 seier, 28 p) foran b (1 seier, 11 p)');
+    const { rader } = kvalTabell({ spillere, kamper, format: TIL_11, gruppeAv });
+    lik(rader.map(r => r.gruppePlass), [1, 1, 2, 2, 3, 3, 4, 4]);
+    lik(rader.slice(0, 2).map(r => r.id), ['e', 'a'], 'vinnerne: e har flest poeng');
+    lik(rader.slice(2, 4).map(r => r.gruppe).sort(), [1, 2], 'én toer fra hver gruppe');
+  });
+  test('Plass i gruppen: trukket spiller teller ikke', () => {
+    const spillere = [{ id: 'a', navn: 'a', status: 'trukket' }, ...['b', 'c', 'd'].map(id => ({ id, navn: id }))];
+    const gruppeAv = new Map([['a', 1], ['b', 1], ['c', 1], ['d', 1]]);
+    const kamper = [{ lag1: ['a', 'b'], lag2: ['c', 'd'], resultat: { p1: 11, p2: 3 } }];
+    const { rader } = kvalTabell({ spillere, kamper, format: TIL_11, gruppeAv });
+    lik(rader.find(r => r.id === 'b').gruppePlass, 1);
+    lik(rader[rader.length - 1].id, 'a');
+  });
   test('Kvalifiseringstabell: helt like uten lodd markeres', () => {
     const spillere = ['a', 'b', 'c', 'd'].map(id => ({ id, navn: id }));
     const kamper = [{ lag1: ['a', 'b'], lag2: ['c', 'd'], resultat: { p1: 11, p2: 9 } }];

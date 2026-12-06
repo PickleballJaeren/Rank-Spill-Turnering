@@ -6,7 +6,7 @@ import { tilstand, megId } from './tilstand.js';
 import { esc, kobleHandlinger, medFortegn } from './felles-hjelpere.js';
 import { registrerSkjerm } from './felles-navigasjon.js';
 import { topp, standardHandlinger, tom, boks, adminKnapp } from './felles-visning.js';
-import { kvalResultat, brukSnitt, nivaaGrense, venterGodkjenning, gruppeData, lagTekst, spillerMap } from './utregning.js';
+import { kvalResultat, brukSnitt, nivaaGrense, venterGodkjenning, gruppeData, lagTekst, spillerMap, rangererEtterGruppeplass } from './utregning.js';
 import { erSumFormat } from './regel-kampformat.js';
 
 const el = () => document.getElementById('skjerm-tabell');
@@ -18,6 +18,7 @@ export function kvalTabellHtml(d, { meg = null, visGrense = true } = {}) {
   const { rader, minKamper } = kvalResultat(d);
   const snitt = brukSnitt(d);
   const sum = erSumFormat(d.turnering?.innstillinger?.kvalFormat);
+  const gruppeplass = rangererEtterGruppeplass(d);
   const grense = nivaaGrense(d);
   const aktive = rader.filter(r => r.status !== 'trukket');
   const trukket = rader.filter(r => r.status === 'trukket');
@@ -27,7 +28,7 @@ export function kvalTabellHtml(d, { meg = null, visGrense = true } = {}) {
     return `
       <div class="tabell-rad ${erMeg ? 'meg' : ''} ${x.status === 'trukket' ? 'trukket' : ''}">
         <span class="t-plass ${plass === 1 ? 'gull' : plass <= 3 ? 'bla' : ''}">${plass ?? '–'}</span>
-        <span class="t-navn">${esc(x.navn)}${erMeg ? ' <span class="dempet">(deg)</span>' : ''}${x.status === 'trukket' ? ' <span class="pill pill-gra">Trukket</span>' : x.fa ? ' <span class="pill pill-gra">Få kamper</span>' : ''}</span>
+        <span class="t-navn">${gruppeplass && x.gruppe && x.status !== 'trukket' ? `<span class="kode">G${x.gruppe}·${x.gruppePlass}</span> ` : ''}${esc(x.navn)}${erMeg ? ' <span class="dempet">(deg)</span>' : ''}${x.status === 'trukket' ? ' <span class="pill pill-gra">Trukket</span>' : x.fa ? ' <span class="pill pill-gra">Få kamper</span>' : ''}</span>
         <span class="t-tall">${x.kamper}</span>
         <span class="t-tall gronn sterk">${x.seire}</span>
         <span class="t-tall">${snitt ? tall(x, x.snittPoeng) : x.poeng}</span>
@@ -45,7 +46,9 @@ export function kvalTabellHtml(d, { meg = null, visGrense = true } = {}) {
   if (trukket.length) html += `<div class="skille">Trukket</div>${trukket.map(x => rad(x, null)).join('')}`;
   html += '</div>';
   html += `<div class="hjelp sentrert">K = kamper · S = seire · ${snitt ? 'Snitt = poeng per kamp' : 'P = poeng'}${sum ? '' : ' · +/− = poengforskjell'}</div>`;
-  html += `<div class="hjelp sentrert">Rangert på seire, så poeng${sum ? '' : ', så poengforskjell'}.</div>`;
+  html += gruppeplass
+    ? `<div class="hjelp sentrert">Rangert etter plass i gruppen: alle gruppevinnere først, så alle toere, og så videre. Innen samme plass: seire, så poeng${sum ? '' : ', så poengforskjell'}. G3·2 = nr. 2 i gruppe 3.</div>`
+    : `<div class="hjelp sentrert">Rangert på seire, så poeng${sum ? '' : ', så poengforskjell'}.</div>`;
   if (snitt) {
     html += `<div class="hjelp sentrert">Regnes per kamp fordi ikke alle har like mange kamper.${minKamper > 1 ? ` Spillere med færre enn ${minKamper} kamper står etter de andre.` : ''}</div>`;
   }
