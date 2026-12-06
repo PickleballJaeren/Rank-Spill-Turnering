@@ -1,16 +1,19 @@
 // ════════════════════════════════════════════════════════
-// skjerm-hjem.js — hjem-skjermen
+// skjerm-hjem.js — hjem-skjermen for turneringen man følger
 // ════════════════════════════════════════════════════════
 
 import { tilstand, megId, settMeg } from './tilstand.js';
 import { esc, ikon, initialer, datoTekst } from './felles-hjelpere.js';
 import { naviger, registrerSkjerm } from './felles-navigasjon.js';
 import { krevAdmin, erAdmin } from './felles-admin.js';
-import { velg } from './felles-meldinger.js';
+import { velg, toast } from './felles-meldinger.js';
+
+const toastUtenKode = () => toast('Turneringen har ingen kode. Flytt den til klubben fra klubbsiden (admin).', 'advarsel');
 import { kampKort, standardHandlinger, boks } from './felles-visning.js';
 import { FASER, faseNavn, minNeste, kvalSpillere, spillerMap, venterGodkjenning, antallRunder } from './utregning.js';
 import { kobleHandlinger } from './felles-hjelpere.js';
 import { visDeling } from './felles-deling.js';
+import { lenkeTilTurnering } from './felles-valg.js';
 
 const el = () => document.getElementById('skjerm-hjem');
 let koblet = false;
@@ -46,20 +49,21 @@ function tegn() {
     return;
   }
 
+  const tilKlubb = d.klubb
+    ? `<button type="button" class="tilbake-klubb" data-h="klubb">${ikon('tilbake', 18)} ${esc(d.klubb.navn)}</button>`
+    : '';
+
   if (!t) {
     rot.innerHTML = `
       <div class="scroll-omrade">
+        ${tilKlubb}
         ${logo}
         <div class="hjem-status-boks">
           <div class="hjem-status-dot"></div>
-          <div><div class="hjem-status-tekst">Ingen aktiv turnering</div>
-          <div class="hjem-status-sub">Admin oppretter en ny turnering</div></div>
+          <div><div class="hjem-status-tekst">Ingen turnering valgt</div>
+          <div class="hjem-status-sub">Velg en turnering på klubbsiden</div></div>
         </div>
-        <button type="button" class="knapp knapp-primaer" data-h="nyTurnering">Ny turnering</button>
-        <button type="button" class="knapp knapp-omriss" data-h="gaTil" data-til="arkiv" style="margin-top:10px">Se arkivet</button>
-        ${erAdmin()
-          ? `<button type="button" class="knapp knapp-omriss" data-h="delApp" style="margin-top:10px">${ikon('personer', 18)} Del appen (QR-kode og lenke)</button>`
-          : `<button type="button" class="knapp knapp-omriss" data-h="admin" style="margin-top:10px">${ikon('tannhjul', 18)} Admin</button>`}
+        <button type="button" class="knapp knapp-primaer" data-h="klubb">Til klubbsiden</button>
       </div>`;
     return;
   }
@@ -105,6 +109,7 @@ function tegn() {
 
   rot.innerHTML = `
     <div class="scroll-omrade">
+      ${tilKlubb}
       ${logo}
       <div class="hjem-status-boks">
         <div class="hjem-status-dot ${t.fase !== 'ferdig' ? 'aktiv' : ''}"></div>
@@ -124,7 +129,7 @@ function tegn() {
         <button type="button" class="hjem-nav-knapp" data-h="admin">${ikon('tannhjul', 24)}<span>Admin</span></button>
         <button type="button" class="hjem-nav-knapp" data-h="gaTil" data-til="arkiv">${ikon('arkiv', 24)}<span>Arkiv</span></button>
       </div>
-      ${erAdmin() ? `<button type="button" class="knapp knapp-omriss" data-h="delApp" style="margin-top:12px">${ikon('personer', 18)} Del appen (QR-kode og lenke)</button>` : ''}
+      ${erAdmin() ? `<button type="button" class="knapp knapp-omriss" data-h="delApp" style="margin-top:12px">${ikon('qr', 18)} Del turneringen (QR-kode og lenke)</button>` : ''}
     </div>`;
 }
 
@@ -132,8 +137,17 @@ const handlinger = {
   ...standardHandlinger(),
   folg: () => naviger(kampSkjerm(tilstand().turnering?.fase)),
   // Knappen vises bare for admin, men sjekk likevel (PIN kan ha gått ut)
-  delApp: async () => { if (await krevAdmin('Del appen', 'Kun administrator kan dele appen.')) visDeling(); },
-  nyTurnering: async () => { if (await krevAdmin('Ny turnering')) naviger('ny-turnering'); },
+  delApp: async () => {
+    if (!(await krevAdmin('Del turneringen'))) return;
+    const t = tilstand().turnering;
+    if (!t?.kode) return toastUtenKode();
+    visDeling({
+      url: lenkeTilTurnering(t),
+      kode: t.kode,
+      tittel: t.navn,
+      tekst: 'Spillerne skanner QR-koden og kommer rett inn i turneringen. De kan også skrive inn koden på klubbsiden.',
+    });
+  },
   velgMeg: async () => {
     const d = tilstand();
     const liste = [...kvalSpillere(d), ...d.spillere.filter(s => s.utenfra)]

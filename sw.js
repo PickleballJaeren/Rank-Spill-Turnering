@@ -9,18 +9,18 @@
 // beskjeden «Ny versjon tilgjengelig».
 // ════════════════════════════════════════════════════════
 
-const VERSJON = 'rank-og-spill-v6';
+const VERSJON = 'rank-og-spill-v7';
 
 const FILER = [
   './', './index.html', './manifest.json',
   './stil-base.css', './stil-komponenter.css', './stil-skjermer.css',
   './app.js', './config.js', './tilstand.js', './utregning.js', './drift-turnering.js',
-  './data-firebase.js', './data-turneringer.js', './data-spillere.js', './data-kamper.js', './data-lag.js',
+  './data-firebase.js', './data-klubber.js', './data-turneringer.js', './data-spillere.js', './data-kamper.js', './data-lag.js',
   './felles-hjelpere.js', './felles-meldinger.js', './felles-admin.js', './felles-navigasjon.js',
-  './felles-poengvelger.js', './felles-pwa.js', './felles-visning.js', './felles-deling.js', './qrcode.min.js',
+  './felles-poengvelger.js', './felles-pwa.js', './felles-visning.js', './felles-deling.js', './felles-valg.js', './qrcode.min.js',
   './regel-tilfeldig.js', './regel-kampformat.js', './regel-kvalifisering.js', './regel-rangering.js',
   './regel-nivaa.js', './regel-lag.js', './regel-gruppespill.js', './regel-sluttspill.js',
-  './skjerm-hjem.js', './skjerm-ny-turnering.js', './skjerm-kvalifisering.js', './skjerm-registrer.js',
+  './skjerm-velg-klubb.js', './skjerm-klubb.js', './skjerm-hjem.js', './skjerm-ny-turnering.js', './skjerm-kvalifisering.js', './skjerm-registrer.js',
   './skjerm-tabell.js', './skjerm-admin.js', './skjerm-nivaa.js', './skjerm-gruppespill.js',
   './skjerm-sluttspill.js', './skjerm-arkiv.js',
   './logo.svg', './ikon-192.png', './ikon-512.png', './ikon-maskable-512.png', './apple-touch-icon.png', './favicon-32.png',

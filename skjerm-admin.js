@@ -11,6 +11,7 @@ import { topp, standardHandlinger, kampKort, tom, boks } from './felles-visning.
 import { TIL_11, TIL_15, formatTekst } from './regel-kampformat.js';
 import { modusTekst } from './regel-sluttspill.js';
 import { visDeling } from './felles-deling.js';
+import { lenkeTilTurnering } from './felles-valg.js';
 import {
   venterGodkjenning, kvalSpillere, kvalResultat, spillerMap, faseNavn, kampSted, antallRunder, gruppeData, kvalGrupper,
   banerOversikt, nesteKamper, kampLagIds, lagMap, lagTekst,
@@ -145,7 +146,7 @@ function tegn() {
 
   let turnering = '';
   if (!t) {
-    turnering = meny('nyTurnering', 'pluss', 'Ny turnering', 'Spillere, baner og kampformat');
+    turnering = meny('gaTil', 'pil', 'Til klubbsiden', 'Velg turnering eller opprett en ny', { data: 'data-til="klubb"' });
   } else {
     if (t.fase === 'kvalifisering') turnering = kvalHandlinger(d);
     if (t.fase === 'nivaa') turnering = meny('gaTil', 'personer', 'Sett sammen lag', 'Nivåer, bytter og grupper', { klasse: 'lilla', data: 'data-til="nivaa"' });
@@ -153,7 +154,7 @@ function tegn() {
     if (t.fase === 'sluttspill' || t.fase === 'gruppespill') {
       if (turneringFerdig(d)) turnering += meny('avsluttTurnering', 'hake', 'Avslutt turneringen', 'Resultatet lagres i arkivet', { klasse: 'gronn' });
     }
-    if (t.fase === 'ferdig') turnering = meny('nyTurnering', 'pluss', 'Ny turnering', 'Denne turneringen er ferdig');
+    if (t.fase === 'ferdig') turnering = meny('gaTil', 'pil', 'Til klubbsiden', 'Denne turneringen er ferdig · ny turnering opprettes der', { data: 'data-til="klubb"' });
     if (t.fase !== 'ferdig' && !turneringFerdig(d)) turnering += meny('avsluttNa', 'advarsel', 'Avslutt turneringen nå', 'Kamper som mangler blir ikke spilt', { klasse: 'rod' });
     if (t.fase !== 'ferdig') turnering += meny('format', 'klokke', 'Kampformat', `Gruppespill: ${formatTekst(t.innstillinger?.gruppeFormat)} · Sluttspill: ${formatTekst(t.innstillinger?.sluttFormat)}`);
   }
@@ -166,7 +167,7 @@ function tegn() {
       <div class="stabel">${turnering}</div>
       <div class="etikett" style="margin-top:6px">Deling og enhet</div>
       <div class="stabel">
-        ${meny('delApp', 'personer', 'Del appen', 'QR-kode og lenke til spillerne')}
+        ${t ? meny('delApp', 'qr', 'Del turneringen', t.kode ? `QR-kode og lenke · kode ${esc(t.kode)}` : 'Flytt turneringen til klubben først (klubbsiden)', { av: !t.kode }) : ''}
         ${meny('loggUt', 'logUt', 'Logg ut av admin', 'PIN kreves neste gang')}
       </div>
     </div>`;
@@ -185,7 +186,7 @@ const handlinger = {
   ...standardHandlinger(),
   admin: async () => { if (await krevAdmin()) tegn(); },
   nyTurnering: () => naviger('ny-turnering'),
-  loggUt: () => { loggUtAdmin(); toast('Logget ut av admin'); tilbake(); },
+  loggUt: () => { loggUtAdmin(); toast('Logget ut av admin'); naviger('klubb'); },
   godkjenn: e => kjor('Kunne ikke godkjenne', async () => {
     const d = tilstand();
     const k = d.kamper.find(x => x.id === e.dataset.id);
@@ -295,7 +296,16 @@ const handlinger = {
     if (!modus) return toast('Sluttspill støttes for 6–8 lag.', 'advarsel');
     kjor('Kunne ikke starte sluttspillet', async () => { await startSluttspill(d, n, modus); naviger('sluttspill', { nivaa: n }); });
   },
-  delApp: () => visDeling(),
+  delApp: () => {
+    const t = tilstand().turnering;
+    if (!t?.kode) return;
+    visDeling({
+      url: lenkeTilTurnering(t),
+      kode: t.kode,
+      tittel: t.navn,
+      tekst: 'Spillerne skanner QR-koden og kommer rett inn i turneringen. De kan også skrive inn koden på klubbsiden.',
+    });
+  },
   avsluttNa: async () => {
     const t = tilstand().turnering;
     const ok = await bekreft({
@@ -304,11 +314,11 @@ const handlinger = {
       ok: 'Avslutt nå',
       fare: true,
     });
-    if (ok) kjor('Kunne ikke avslutte', async () => { await avsluttTurnering(tilstand(), { tidlig: true }); toast('Turneringen er avsluttet'); naviger('arkiv'); });
+    if (ok) kjor('Kunne ikke avslutte', async () => { await avsluttTurnering(tilstand(), { tidlig: true }); toast('Turneringen er avsluttet'); naviger('klubb'); });
   },
   avsluttTurnering: async () => {
     const ok = await bekreft({ tittel: 'Avslutte turneringen?', tekst: 'Resultatet lagres i arkivet.', ok: 'Avslutt' });
-    if (ok) kjor('Kunne ikke avslutte', async () => { await avsluttTurnering(tilstand()); toast('Turneringen er avsluttet'); naviger('arkiv'); });
+    if (ok) kjor('Kunne ikke avslutte', async () => { await avsluttTurnering(tilstand()); toast('Turneringen er avsluttet'); naviger('klubb'); });
   },
   kvalRangering: async () => {
     const naa = tilstand().turnering.innstillinger?.kvalRangering === 'gruppeplass' ? 'gruppeplass' : 'samlet';

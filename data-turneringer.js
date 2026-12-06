@@ -2,6 +2,7 @@
 // data-turneringer.js — turneringer i databasen
 //
 // turneringer/{id}
+//   klubbId, kode (f.eks. «JAER-K7P», står i QR-lenken)
 //   navn, dato, opprettet, fase ('kvalifisering' | 'nivaa' | 'gruppespill' | 'sluttspill' | 'ferdig')
 //   innstillinger: { baner, runder, nivaa1, kvalFormat, gruppeFormat, sluttFormat, utenfra }
 //   aktivRunde, snitt, lodd: { id: tall }
@@ -11,25 +12,69 @@
 // ════════════════════════════════════════════════════════
 
 import {
-  db, collection, doc, getDocs, getDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy, limit,
+  db, collection, doc, getDocs, getDoc, updateDoc, deleteDoc, onSnapshot, query, where,
   serverTimestamp, medId, SAMLING, skrivIBolker,
 } from './data-firebase.js';
 
 const turneringerRef = () => collection(db, SAMLING.TURNERINGER);
 
-/** Lytter på de siste turneringene (nyeste først). */
-export function lyttTurneringer(kallTilbake, feil) {
+/** Tidspunktet en turnering ble opprettet, i millisekunder (nylig opprettet = nå). */
+function opprettetMs(t) {
+  const o = t.opprettet;
+  if (typeof o === 'number') return o;
+  return o?.toMillis?.() ?? Date.now();
+}
+
+/** Nyeste først. */
+export function sorterNyesteForst(liste) {
+  return [...liste].sort((a, b) => opprettetMs(b) - opprettetMs(a));
+}
+
+/**
+ * Lytter på alle turneringene til én klubb (nyeste først).
+ * Sorteres i appen, så databasen ikke trenger en egen indeks.
+ */
+export function lyttTurneringer(klubbId, kallTilbake, feil) {
   return onSnapshot(
-    query(turneringerRef(), orderBy('opprettet', 'desc'), limit(50)),
-    snap => kallTilbake(snap.docs.map(medId)),
+    query(turneringerRef(), where('klubbId', '==', klubbId)),
+    snap => kallTilbake(sorterNyesteForst(snap.docs.map(medId))),
     e => feil?.(e),
   );
 }
 
-/** Henter alle turneringer én gang (arkiv). */
-export async function hentTurneringer() {
-  const snap = await getDocs(query(turneringerRef(), orderBy('opprettet', 'desc')));
+/** Turneringer som pågår, i alle klubber (til klubblisten). */
+export async function hentAktiveTurneringer() {
+  const snap = await getDocs(query(turneringerRef(), where('fase', 'in', ['kvalifisering', 'nivaa', 'gruppespill', 'sluttspill'])));
   return snap.docs.map(medId);
+}
+
+/** Finner en turnering ut fra koden (f.eks. fra QR-lenken). → turnering | null */
+export async function finnTurneringMedKode(kode) {
+  const k = String(kode ?? '').trim().toUpperCase();
+  if (!k) return null;
+  const snap = await getDocs(query(turneringerRef(), where('kode', '==', k)));
+  return snap.docs.length ? medId(snap.docs[0]) : null;
+}
+
+/** Turneringer fra før klubbene fantes (uten klubbId). */
+export async function hentTurneringerUtenKlubb() {
+  const snap = await getDocs(turneringerRef());
+  return sorterNyesteForst(snap.docs.map(medId).filter(t => !t.klubbId));
+}
+
+/**
+ * Knytter turneringer til en klubb. Turneringer uten kode får en.
+ *   turneringer: [{ id, kode? }]
+ *   lagKode:     () => Promise<kode> (ny, ledig kode)
+ */
+export async function flyttTilKlubb(turneringer, klubbId, lagKode) {
+  const ops = [];
+  for (const t of turneringer) {
+    const data = { klubbId };
+    if (!t.kode) data.kode = await lagKode();
+    ops.push(b => b.update(doc(db, SAMLING.TURNERINGER, t.id), data));
+  }
+  await skrivIBolker(ops);
 }
 
 export async function hentTurnering(id) {

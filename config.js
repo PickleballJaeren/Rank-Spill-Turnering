@@ -13,8 +13,10 @@ export const FB_CONFIG = {
   appId:             '1:332800798802:web:2a8b88aca2abffce68ef8b',
 };
 
-// Admin-PIN (4 siffer). Hindrer feiltrykk — er ikke ment som sikkerhet.
-export const ADMIN_PIN = '1234';
+// Drifts-PIN (4 siffer) for den som drifter appen: oppretter klubber og
+// kan logge inn som admin i alle klubber. Hver klubb har sin egen PIN i databasen.
+// Hindrer feiltrykk — er ikke ment som sikkerhet.
+export const DRIFT_PIN = '1234';
 
 // Hvor lenge admin-tilgang huskes på enheten (timer).
 export const ADMIN_TIMER = 12;

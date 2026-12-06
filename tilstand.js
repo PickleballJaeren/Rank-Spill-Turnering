@@ -5,12 +5,15 @@
 // ════════════════════════════════════════════════════════
 
 const data = {
-  turneringer: [],   // de siste turneringene (nyeste først)
-  turnering: null,   // aktiv turnering
+  klubber: [],       // alle klubbene (sortert på navn)
+  klubb: null,       // valgt klubb
+  turneringer: [],   // turneringene til valgt klubb (nyeste først)
+  turneringerLastet: false,
+  turnering: null,   // valgt turnering (den man følger)
   spillere: [],      // spillere i aktiv turnering
   kamper: [],        // kamper i aktiv turnering
   lag: [],           // lag i aktiv turnering
-  lastet: false,     // har vi fått første svar fra databasen?
+  lastet: false,     // har vi fått klubblisten fra databasen?
   feil: null,        // tilkoblingsfeil
 };
 

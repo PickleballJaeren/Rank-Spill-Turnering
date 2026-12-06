@@ -45,6 +45,7 @@ export function medId(snap) {
 
 /** Samlingsnavn. */
 export const SAMLING = {
+  KLUBBER: 'klubber',
   TURNERINGER: 'turneringer',
   SPILLERE: 'spillere',
   KAMPER: 'kamper',

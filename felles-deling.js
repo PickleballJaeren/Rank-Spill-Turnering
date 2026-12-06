@@ -1,5 +1,5 @@
 // ════════════════════════════════════════════════════════
-// felles-deling.js — dele appen med QR-kode og lenke (admin)
+// felles-deling.js — dele en lenke med QR-kode (turnering eller klubb)
 // ════════════════════════════════════════════════════════
 
 import { apneArk, toast } from './felles-meldinger.js';
@@ -7,11 +7,6 @@ import { esc } from './felles-hjelpere.js';
 
 const QR_BIBLIOTEK = './qrcode.min.js'; // ligger i appen, virker også uten nett
 let lasterQr = null;
-
-/** Adressen til appen (uten ?… og #…). */
-export function appAdresse() {
-  return location.origin + location.pathname.replace(/[^/]*$/, '');
-}
 
 /** Henter QR-biblioteket første gang det trengs. */
 function hentQr() {
@@ -37,14 +32,19 @@ async function kopier(tekst) {
   }
 }
 
-/** Viser QR-kode og lenke til appen. */
-export function visDeling() {
-  const url = appAdresse();
+/**
+ * Viser QR-kode og lenke.
+ *   url:   lenken som skal deles
+ *   tittel, tekst: overskrift og forklaring
+ *   kode:  turneringskoden, vises stort under QR-koden (valgfritt)
+ */
+export function visDeling({ url, tittel = 'Del', tekst = '', kode = null }) {
   const ark = apneArk({
     innhold: `
-      <h2 class="modal-tittel">Del appen</h2>
-      <div class="modal-tekst">Spillerne skanner QR-koden med kameraet, eller du sender lenken. Samme adresse gjelder for alle turneringer.</div>
+      <h2 class="modal-tittel">${esc(tittel)}</h2>
+      ${tekst ? `<div class="modal-tekst">${tekst}</div>` : ''}
       <div class="qr-ramme"><div id="qr-kode" class="qr-kode" role="img" aria-label="QR-kode til appen"><div class="laster"><div class="laster-snurr"></div></div></div></div>
+      ${kode ? `<div class="kode-stor" aria-label="Turneringskode">${esc(kode)}</div>` : ''}
       <div class="lenke-boks">${esc(url)}</div>
       <div class="modal-knapper">
         <button type="button" class="knapp knapp-omriss" data-h="kopier">Kopier lenke</button>
@@ -53,7 +53,7 @@ export function visDeling() {
       <button type="button" class="knapp knapp-omriss" data-h="lukk" style="margin-top:10px">Lukk</button>`,
     handlinger: {
       kopier: () => kopier(url),
-      del: () => navigator.share({ title: 'Rank & Play', text: 'Følg turneringen i Rank & Play', url }).catch(() => {}),
+      del: () => navigator.share({ title: 'Rank & Play', text: tittel, url }).catch(() => {}),
     },
   });
   hentQr()

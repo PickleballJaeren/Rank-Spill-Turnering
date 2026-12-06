@@ -23,6 +23,7 @@ let fane = 'resultat';
 const buffer = new Map();     // id → { spillere, kamper, lag }
 const laster = new Set();
 let sletter = null;           // id for turneringen som slettes nå
+let sistApnet = null;         // turneringen klubbsiden sist ba om å åpne
 
 async function last(t) {
   if (buffer.has(t.id) || laster.has(t.id)) return;
@@ -79,16 +80,19 @@ function detalj(t) {
   return `<div class="faner">${faner}</div><div class="stabel">${innhold}</div>${slett}`;
 }
 
-function tegn() {
+function tegn(params = {}) {
   const rot = el();
   if (!koblet) { kobleHandlinger(rot, handlinger); koblet = true; }
-  const liste = tilstand().turneringer ?? [];
+  if (params.apen && params.apen !== sistApnet) { apen = params.apen; sistApnet = params.apen; fane = 'resultat'; }
+  const d = tilstand();
+  const liste = d.turneringer ?? [];
+  const under = esc(d.klubb?.navn ?? 'Tidligere turneringer');
   if (!liste.length) {
-    rot.innerHTML = `${topp({ tittel: 'Arkiv', under: 'Tidligere turneringer' })}<div class="scroll-omrade">${tom('Ingen turneringer ennå')}</div>`;
+    rot.innerHTML = `${topp({ tittel: 'Arkiv', under })}<div class="scroll-omrade">${tom(d.turneringerLastet ? 'Ingen turneringer ennå' : 'Henter…')}</div>`;
     return;
   }
   rot.innerHTML = `
-    ${topp({ tittel: 'Arkiv', under: 'Tidligere turneringer' })}
+    ${topp({ tittel: 'Arkiv', under })}
     <div class="scroll-omrade stabel">
       ${liste.map(t => {
         const erApen = apen === t.id;

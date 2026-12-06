@@ -96,3 +96,49 @@
 .gruppe-nr { flex-shrink: 0; width: 72px; color: var(--muted2); font-weight: 600; }
 .gruppe-oversikt-rad .meg { color: var(--accent2); font-weight: 700; }
 .trukket-navn { text-decoration: line-through; opacity: .6; }
+
+/* ── Klubbvalg og klubbside ── */
+body.uten-meny .bunn-nav { display: none; }
+body.uten-meny .scroll-omrade { padding-bottom: calc(32px + var(--safe-bottom)); }
+.skjult { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.vk-tittel { font-family: var(--tittel); font-weight: 400; font-size: 28px; letter-spacing: 1.5px; margin: 4px 0 12px; }
+.sokeboks { display: flex; align-items: center; gap: 10px; background: var(--dyp); border: 1px solid var(--border2); border-radius: 12px; padding: 0 14px; min-height: 48px; margin-bottom: 10px; color: var(--muted2); }
+.sokeboks input { flex: 1; min-width: 0; background: none; border: none; outline: none; font-size: 16px; color: var(--white); }
+.klubb-rad { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: var(--navy2); border: 1px solid var(--border2); border-radius: 14px; padding: 12px 14px; min-height: 60px; color: var(--white); }
+.klubb-rad svg { color: var(--muted2); flex-shrink: 0; }
+.klubb-merke { width: 38px; height: 38px; border-radius: 10px; background: var(--blue); display: flex; align-items: center; justify-content: center; font-family: var(--tittel); font-size: 18px; flex-shrink: 0; }
+.klubb-rad-tekst { flex: 1; min-width: 0; }
+.klubb-rad-navn { display: block; font-size: 17px; font-weight: 600; }
+.klubb-rad-under { display: block; font-size: 13px; color: var(--muted2); margin-top: 2px; }
+.klubb-rad-under.gronn { color: var(--green2); }
+.lenke-dempet { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; padding: 14px 0; margin-top: 14px; color: var(--muted2); font-weight: 500; }
+.knapp-lav { font-size: 20px; letter-spacing: 1px; white-space: nowrap; padding-left: 8px; padding-right: 8px; }
+.ingen-brudd { white-space: nowrap; }
+
+.turnering-kort { background: var(--navy2); border: 1px solid var(--border2); border-radius: 14px; overflow: hidden; }
+.turnering-kort.stor { border-color: rgba(34,197,94,.35); border-radius: 16px; }
+.tk-apne { display: block; width: 100%; text-align: left; background: none; border: none; color: var(--white); padding: 12px 16px; min-height: 56px; }
+.turnering-kort.stor .tk-apne { padding: 16px; }
+.tk-hode { display: flex; align-items: center; gap: 10px; }
+.tk-hode svg { color: var(--muted2); flex-shrink: 0; }
+.tk-dot-liten { width: 8px; height: 8px; }
+.tk-navn-stor { flex: 1; min-width: 0; font-family: var(--tittel); font-size: 30px; letter-spacing: 1px; line-height: 1; }
+.tk-tekst { flex: 1; min-width: 0; }
+.tk-navn { display: block; font-size: 17px; font-weight: 600; }
+.tk-under { display: block; font-size: 14px; color: var(--muted2); margin-top: 2px; }
+.tk-under-stor { margin: 8px 0 12px 20px; font-size: 15px; }
+.fase-linje-kort { margin: 0 0 0 20px; }
+.fase-linje-kort .fase-steg { font-size: 10px; }
+.tk-knapper { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-top: 1px solid var(--border); }
+.tk-knapper button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 46px; background: none; border: none; color: var(--white); font-size: 14px; font-weight: 600; }
+.tk-knapper button + button { border-left: 1px solid var(--border); }
+.kode-rad { display: flex; gap: 8px; margin: 12px 0 4px; }
+.kode-rad .tekstfelt { flex: 1; min-width: 0; font-size: 15px; text-transform: uppercase; }
+.kode-rad .tekstfelt::placeholder { text-transform: none; }
+.kode-rad .knapp-liten-omriss { min-width: 64px; }
+.arkiv-liste .kort-innhold { padding: 4px 16px; }
+.arkiv-linje { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: none; border: none; border-bottom: 1px solid var(--border); padding: 11px 0; color: var(--white); }
+.arkiv-linje svg { color: var(--muted2); flex-shrink: 0; }
+.arkiv-alle { display: block; width: 100%; text-align: center; padding: 12px 0; }
+.tilbake-klubb { display: inline-flex; align-items: center; gap: 4px; background: none; border: none; color: var(--accent2); font-size: 15px; font-weight: 600; padding: 6px 0; min-height: 44px; }
+.kode-stor { text-align: center; font-family: var(--mono); font-size: 26px; font-weight: 500; letter-spacing: 4px; margin-bottom: 12px; }

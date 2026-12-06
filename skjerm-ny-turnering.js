@@ -14,6 +14,7 @@ import { stokk } from './regel-tilfeldig.js';
 import { foreslaaNivaa1, sjekkDeling } from './regel-nivaa.js';
 import { opprettTurnering } from './data-turneringer.js';
 import { tilstand } from './tilstand.js';
+import { velgTurnering, lagLedigKode } from './felles-valg.js';
 
 const el = () => document.getElementById('skjerm-ny-turnering');
 let koblet = false;
@@ -149,7 +150,7 @@ function tegn() {
   const rot = el();
   if (!koblet) { kobleHandlinger(rot, handlinger); koblet = true; }
   rot.innerHTML = `
-    ${topp({ tittel: 'Ny turnering', under: 'Oppsett og kampformat', venstre: 'tilbake' })}
+    ${topp({ tittel: 'Ny turnering', under: esc(tilstand().klubb?.navn ?? 'Oppsett og kampformat'), venstre: 'tilbake' })}
     <div class="scroll-omrade">
       <div class="kort"><div class="kort-innhold stabel">
         <label class="felt"><span class="config-etikett">Navn</span>
@@ -298,16 +299,17 @@ const handlinger = {
       const videre = await bekreft({ tittel: 'Nivåene går ikke opp', tekst: `${esc(x.deling.feil.join(' '))}<br><br>Sluttspillet støtter 6–8 lag per nivå. Vil du opprette likevel?`, ok: 'Opprett likevel' });
       if (!videre) return;
     }
+    const klubb = tilstand().klubb;
+    if (!klubb) return toast('Velg klubb først.', 'advarsel');
     if (!(await krevAdmin('Opprett turnering'))) return;
-    if (tilstand().turnering && tilstand().turnering.fase !== 'ferdig') {
-      const ok = await bekreft({ tittel: 'Det finnes en aktiv turnering', tekst: `«${esc(tilstand().turnering.navn)}» er ikke avsluttet. Den nye turneringen blir den aktive, og den gamle kan åpnes fra arkivet.`, ok: 'Opprett ny' });
-      if (!ok) return;
-    }
     lagrer = true; tegn();
     try {
       const kvalFormat = s.kvalType === 'sum' ? sumFormat(s.sum) : { ...TIL_11 };
-      await opprettTurnering({
+      const kode = await lagLedigKode(klubb.navn);
+      const id = await opprettTurnering({
         data: {
+          klubbId: klubb.id,
+          kode,
           navn: s.navn.trim(),
           dato: s.dato,
           snitt: !x.kps.likt,
@@ -333,9 +335,10 @@ const handlinger = {
           return lagGruppeProgram({ grupper: gr, tilRunde: s.runder });
         },
       });
-      toast(`${s.navn.trim()} er opprettet · ${formatTekst(kvalFormat)}`);
+      toast(`${s.navn.trim()} er opprettet · kode ${kode}`);
       s = nyttSkjema();
       valgtNavn = null;
+      velgTurnering(id);
       naviger('kvalifisering');
     } catch (e) {
       visFeil(e, 'Kunne ikke opprette turneringen');

@@ -6,7 +6,7 @@
 //   tegn      tegner skjermen (kalles når den vises)
 //   oppdater  kalles når data endres mens skjermen vises (standard: tegn)
 //   live      false = ikke tegn på nytt automatisk (skjemaer)
-//   meny      hvilken knapp i bunnmenyen som lyser
+//   meny      hvilken knapp i bunnmenyen som lyser (null = skjul bunnmenyen)
 // ════════════════════════════════════════════════════════
 
 const skjermer = new Map();
@@ -36,6 +36,7 @@ export function naviger(navn, params = {}, { tilbake = false } = {}) {
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === `skjerm-${navn}`));
   aktiv = navn;
   aktiveParams = params;
+  document.body.classList.toggle('uten-meny', modul.meny === null);
   oppdaterMeny(modul.meny ?? navn);
   window.scrollTo(0, 0);
   try { modul.tegn(params); } catch (e) { console.error(`[skjerm ${navn}]`, e); }
@@ -45,7 +46,7 @@ export function naviger(navn, params = {}, { tilbake = false } = {}) {
 export function tilbake() {
   const forrige = historikk.pop();
   if (forrige) naviger(forrige.navn, forrige.params, { tilbake: true });
-  else naviger('hjem', {}, { tilbake: true });
+  else naviger('klubb', {}, { tilbake: true });
 }
 
 /** Tegner aktiv skjerm på nytt når data har endret seg. */

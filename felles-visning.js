@@ -4,6 +4,7 @@
 
 import { esc, ikon } from './felles-hjelpere.js';
 import { parTekst, spillerMap, kampSpillere, kampSted, venterGodkjenning, kampStatus } from './utregning.js';
+import { tilstand } from './tilstand.js';
 import { erAdmin, krevAdmin } from './felles-admin.js';
 import { naviger, tilbake } from './felles-navigasjon.js';
 
@@ -15,7 +16,7 @@ import { naviger, tilbake } from './felles-navigasjon.js';
 export function topp({ tittel, under = '', venstre = 'logo', hoyre = '' }) {
   const v = venstre === 'tilbake'
     ? `<button type="button" class="tilbake-btn" data-h="tilbake" aria-label="Tilbake">←</button>`
-    : `<button type="button" class="app-logo" data-h="hjem" aria-label="Til hjem">RP</button>`;
+    : `<button type="button" class="app-logo" data-h="hjem" aria-label="Til turneringens hjem">RP</button>`;
   return `
     <header class="app-header">
       ${v}
@@ -99,7 +100,8 @@ export function boks(tekst, type = 'info') {
 /** Handlinger som finnes på nesten alle skjermer. */
 export function standardHandlinger() {
   return {
-    hjem: () => naviger('hjem'),
+    hjem: () => naviger(tilstand().turnering ? 'hjem' : 'klubb'),
+    klubb: () => naviger('klubb'),
     tilbake: () => tilbake(),
     admin: async () => { if (await krevAdmin()) naviger('admin'); },
     apneKamp: el => naviger('registrer', { kampId: el.dataset.id }),
