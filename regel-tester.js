@@ -232,6 +232,73 @@ export function kjorTester(logg = console.log) {
     lik(gammel.rader.slice(0, 2).map(r => r.id).sort(), ['a', 'b'], 'eldre turneringer uendret');
   });
 
+  // ── Likhet: seire → poengforskjell → innbyrdes → poeng → lodd ──
+  const like = (ids, ...kamper) => ({ spillere: ids.map(id => ({ id, navn: id })), kamper });
+  const K = (lag1, lag2, p1, p2) => ({ lag1, lag2, resultat: { p1, p2 } });
+  const fyll = n => Array.from({ length: n }, (_, i) => `f${i + 1}`);
+
+  test('Likhet: innbyrdes oppgjør avgjør før poeng', () => {
+    // x og y: 1 seier, poengforskjell 0. x slo y. y har flest poeng (24 mot 20).
+    const d = like(['x', 'y', ...fyll(8)],
+      K(['x', 'f1'], ['y', 'f2'], 11, 9),
+      K(['y', 'f3'], ['f4', 'f5'], 15, 13),
+      K(['x', 'f6'], ['f7', 'f8'], 9, 11));
+    const ny = kvalTabell({ ...d, format: TIL_11, forskjellForst: true });
+    const plass = (r, id) => r.rader.findIndex(x => x.id === id);
+    sann(plass(ny, 'x') < plass(ny, 'y'), 'x vant innbyrdes');
+    sann(!ny.uavklart.some(g => g.includes('x')), 'ikke uavklart');
+    const gammel = kvalTabell({ ...d, format: TIL_11 });
+    sann(plass(gammel, 'y') < plass(gammel, 'x'), 'eldre turneringer: poeng først, uten innbyrdes');
+  });
+
+  test('Likhet: tre like – den som skiller seg ut får plassen, de to andre sammenlignes på nytt', () => {
+    // a, b og c: 3 seire og +2 hver. Innbyrdes (alle tre): a +2, b −1, c −1.
+    // Mellom b og c: b slo c. c har flest poeng, men innbyrdes kommer før poeng.
+    const d = like(['a', 'b', 'c', ...fyll(20)],
+      K(['a', 'f1'], ['b', 'f2'], 11, 9),
+      K(['a', 'f3'], ['b', 'f4'], 11, 9),
+      K(['c', 'f5'], ['a', 'f6'], 11, 9),
+      K(['a', 'f7'], ['c', 'f8'], 11, 9),
+      K(['b', 'f9'], ['c', 'f10'], 11, 9),
+      K(['b', 'f11'], ['f12', 'f13'], 11, 9),
+      K(['b', 'f14'], ['f12', 'f13'], 11, 9),
+      K(['c', 'f15'], ['f12', 'f13'], 15, 13),
+      K(['c', 'f16'], ['f12', 'f13'], 15, 13),
+      K(['a', 'f17'], ['f18', 'f19'], 9, 11));
+    const { rader } = kvalTabell({ ...d, format: TIL_11, forskjellForst: true });
+    const abc = rader.filter(r => ['a', 'b', 'c'].includes(r.id));
+    lik(abc.map(r => [r.seire, r.diff]), [[3, 2], [3, 2], [3, 2]], 'like på seire og forskjell');
+    lik(abc.map(r => r.id), ['a', 'b', 'c']);
+  });
+
+  test('Likhet innad i en gruppe meldes som uavklart, og lodd avgjør gruppeplassen', () => {
+    // Gruppe 1: a og b har slått hverandre én gang hver og står helt likt
+    const spillere = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map(id => ({ id, navn: id }));
+    const gruppeAv = new Map([['a', 1], ['b', 1], ['c', 1], ['d', 1], ['e', 2], ['f', 2], ['g', 2], ['h', 2]]);
+    const kamper = [K(['a', 'c'], ['b', 'd'], 11, 7), K(['b', 'c'], ['a', 'd'], 11, 7), K(['e', 'f'], ['g', 'h'], 11, 2)];
+    const uten = kvalTabell({ spillere, kamper, format: TIL_11, forskjellForst: true, gruppeAv });
+    sann(uten.uavklart.some(g => g.includes('a') && g.includes('b')), 'a og b må ha lodd');
+    const med = kvalTabell({ spillere, kamper, format: TIL_11, forskjellForst: true, gruppeAv, lodd: { a: 0.1, b: 0.9, e: 0.5, f: 0.4, g: 0.3, h: 0.2 } });
+    const gp = id => med.rader.find(r => r.id === id).gruppePlass;
+    sann(gp('b') < gp('a'), 'b vant loddet');
+    sann(!med.uavklart.some(g => g.includes('a')), 'avklart etter lodd');
+  });
+
+  test('På tvers av grupper: samme plass sammenlignes på seire, poengforskjell, poeng', () => {
+    // Treerne fra to grupper: like seire og forskjell, p3 har flest poeng
+    const spillere = ['p1', 'p2', 'p3', 'p4', 'q1', 'q2', 'q3', 'q4'].map(id => ({ id, navn: id }));
+    const gruppeAv = new Map([['p1', 1], ['p2', 1], ['p3', 1], ['p4', 1], ['q1', 2], ['q2', 2], ['q3', 2], ['q4', 2]]);
+    const kamper = [
+      K(['p1', 'p2'], ['p3', 'p4'], 11, 3), K(['p1', 'p3'], ['p2', 'p4'], 15, 13),
+      K(['q1', 'q2'], ['q3', 'q4'], 11, 3), K(['q1', 'q3'], ['q2', 'q4'], 11, 9),
+    ];
+    const { rader } = kvalTabell({ spillere, kamper, format: TIL_11, forskjellForst: true, gruppeAv });
+    lik(rader.map(r => r.gruppePlass), [1, 1, 2, 2, 3, 3, 4, 4]);
+    const treere = rader.filter(r => r.gruppePlass === 3);
+    lik(treere.map(r => [r.seire, r.diff]), [[1, -6], [1, -6]]);
+    lik(treere.map(r => r.id), ['p3', 'q3'], 'p3 har 28 poeng, q3 har 14');
+  });
+
   test('Sluttspill 4–10 lag: alle lag får plass, og rangeringen går opp', () => {
     for (let n = 4; n <= 10; n++) {
       const gr1 = n <= 5 ? n : Math.ceil(n / 2), gr2 = n <= 5 ? 0 : n - gr1;

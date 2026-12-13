@@ -201,8 +201,8 @@ function tegn() {
         <div class="config-etikett">Rangering etter kvalifiseringen</div>
         ${velger('kvalRangering', s.kvalRangering, [['gruppeplass', 'Plass i gruppen først'], ['samlet', 'Én samlet tabell']])}
         <div class="hjelp">${s.kvalRangering === 'gruppeplass'
-          ? 'Alle gruppevinnere først, så alle toere, og så videre. Innen samme plass avgjør seire, så poengforskjell. En toer kommer alltid foran en treer.'
-          : 'Alle spillerne sammenlignes direkte på seire, så poengforskjell. Plassen i gruppen teller ikke i seg selv.'}</div>
+          ? 'Alle gruppevinnere først, så alle toere, og så videre. Plassen i gruppen avgjøres av seire, så poengforskjell, så innbyrdes oppgjør, så poeng, så loddtrekning. Spillere med samme plass fra ulike grupper sammenlignes på seire, poengforskjell og poeng. En toer kommer alltid foran en treer.'
+          : 'Alle spillerne sammenlignes direkte på seire, så poengforskjell, så innbyrdes oppgjør, så poeng, så loddtrekning. Plassen i gruppen teller ikke i seg selv.'}</div>
       </div></div>
 
       <div class="etikett">Nivåer</div>

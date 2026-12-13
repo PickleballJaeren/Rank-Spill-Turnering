@@ -8,6 +8,7 @@ import { registrerSkjerm } from './felles-navigasjon.js';
 import { topp, standardHandlinger, tom, boks, adminKnapp } from './felles-visning.js';
 import { kvalResultat, forskjellForst, brukSnitt, nivaaGrense, venterGodkjenning, gruppeData, lagTekst, spillerMap, rangererEtterGruppeplass } from './utregning.js';
 import { erSumFormat } from './regel-kampformat.js';
+import { rekkefolgeTekst } from './regel-rangering.js';
 
 const el = () => document.getElementById('skjerm-tabell');
 let koblet = false;
@@ -19,7 +20,7 @@ export function kvalTabellHtml(d, { meg = null, visGrense = true } = {}) {
   const snitt = brukSnitt(d);
   const sum = erSumFormat(d.turnering?.innstillinger?.kvalFormat);
   const gruppeplass = rangererEtterGruppeplass(d);
-  const rekkefolge = sum ? 'seire, så poeng' : forskjellForst(d) ? 'seire, så poengforskjell, så poeng' : 'seire, så poeng, så poengforskjell';
+  const rekkefolge = rekkefolgeTekst({ sum, forskjellForst: forskjellForst(d) });
   const grense = nivaaGrense(d);
   const aktive = rader.filter(r => r.status !== 'trukket');
   const trukket = rader.filter(r => r.status === 'trukket');
@@ -48,7 +49,7 @@ export function kvalTabellHtml(d, { meg = null, visGrense = true } = {}) {
   html += '</div>';
   html += `<div class="hjelp sentrert">K = kamper · S = seire · ${snitt ? 'Snitt = poeng per kamp' : 'P = poeng'}${sum ? '' : ' · +/− = poengforskjell'}</div>`;
   html += gruppeplass
-    ? `<div class="hjelp sentrert">Rangert etter plass i gruppen: alle gruppevinnere først, så alle toere, og så videre. Innen samme plass: ${rekkefolge}. G3·2 = nr. 2 i gruppe 3.</div>`
+    ? `<div class="hjelp sentrert">Rangert etter plass i gruppen: alle gruppevinnere først, så alle toere, og så videre. Plassen i gruppen avgjøres av ${rekkefolge}. Spillere med samme plass fra ulike grupper har ikke møtt hverandre, og sammenlignes på det samme uten innbyrdes oppgjør. G3·2 = nr. 2 i gruppe 3.</div>`
     : `<div class="hjelp sentrert">Rangert på ${rekkefolge}.</div>`;
   if (snitt) {
     html += `<div class="hjelp sentrert">Regnes per kamp fordi ikke alle har like mange kamper.${minKamper > 1 ? ` Spillere med færre enn ${minKamper} kamper står etter de andre.` : ''}</div>`;
