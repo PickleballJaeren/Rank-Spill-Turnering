@@ -15,7 +15,7 @@ import { topp, standardHandlinger, tom, boks } from './felles-visning.js';
 import { poengvelgerHtml, velgTall } from './felles-poengvelger.js';
 import { validerResultat, formatHjelp } from './regel-kampformat.js';
 import { sendInnResultat, godkjennKamp } from './drift-turnering.js';
-import { kampSpillere, kampSted, kampFormat, parTekst, spillerMap, kampStatus, kanRettes, gruppensRunde, kampGruppe } from './utregning.js';
+import { kampSpillere, kampSted, kampFormat, parTekst, spillerMap, kampStatus, kanRettes, gruppensRunde, kampGruppe, tilBekreftelse } from './utregning.js';
 import { merkInnsending } from './drift-selvgaende.js';
 
 const el = () => document.getElementById('skjerm-registrer');
@@ -114,6 +114,17 @@ function tegn(params = {}) {
     </div>
     ${forslag.length > 1 ? boks('Spillerne har sendt inn ulike resultater. Velg det riktige, eller skriv inn selv under.', 'advarsel') : ''}` : '';
 
+  // Motstanderen har sendt inn: bekreft med ett trykk
+  const tilBekr = !admin ? tilBekreftelse(d, k, meg) : null;
+  const bekreftHtml = tilBekr && validerResultat(format, tilBekr.p1, tilBekr.p2).ok ? `
+    <div class="bekreft-kort">
+      <div class="bekreft-tittel">${tilBekr.avId ? `${esc(tilBekr.av)} har sendt inn` : 'Resultat sendt inn'}</div>
+      <div class="lag-linje"><span class="${tilBekr.p1 > tilBekr.p2 ? 'vinner' : ''}">${esc(navn[0])}</span><span class="score gul">${tilBekr.p1}</span></div>
+      <div class="lag-linje"><span class="${tilBekr.p2 > tilBekr.p1 ? 'vinner' : ''}">${esc(navn[1])}</span><span class="score gul">${tilBekr.p2}</span></div>
+      <button type="button" class="knapp knapp-gronn" data-h="bekreftForslag" data-p1="${tilBekr.p1}" data-p2="${tilBekr.p2}" ${lagrer ? 'disabled' : ''} style="margin-top:10px">Stemmer – bekreft ${tilBekr.p1} – ${tilBekr.p2}</button>
+      <div class="hjelp sentrert" style="margin-top:8px">Stemmer det ikke? Skriv inn riktig resultat under, så avgjør admin.</div>
+    </div>` : '';
+
   const sjekk = validerResultat(format, valgt.p1, valgt.p2);
   const klar = valgt.p1 !== null && valgt.p2 !== null;
   const knappTekst = admin ? `Godkjenn ${klar ? `${valgt.p1} – ${valgt.p2}` : ''}` : `Send inn ${klar ? `${valgt.p1} – ${valgt.p2}` : ''}`;
@@ -128,6 +139,7 @@ function tegn(params = {}) {
       ${overskriv && rett.merknad ? boks(esc(rett.merknad), 'advarsel') : ''}
       <div class="poeng-tips">${esc(formatHjelp(format))}</div>
       ${forslagHtml}
+      ${bekreftHtml}
       ${poengvelgerHtml({ format, valgt, navn })}
       ${klar && !sjekk.ok ? `<div class="feil-boks vis">${esc(sjekk.feil)}</div>` : ''}
       ${!admin ? boks(infoSpiller, 'advarsel') : ''}
@@ -181,6 +193,7 @@ const handlinger = {
   },
   send: () => lagre(valgt.p1, valgt.p2),
   godkjennForslag: e => lagre(Number(e.dataset.p1), Number(e.dataset.p2)),
+  bekreftForslag: e => lagre(Number(e.dataset.p1), Number(e.dataset.p2)),
   overskriv: async () => {
     if (!(await krevAdmin('Rett resultat'))) return;
     overskriv = true;

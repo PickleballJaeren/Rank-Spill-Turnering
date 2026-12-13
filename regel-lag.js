@@ -94,13 +94,14 @@ export function byttSpillere(utkast, idA, idB) {
  * Fordeler lag i to grupper fram og tilbake etter Σ:
  * G1, G2, G2, G1, G1, G2, G2, G1 …  Gruppe 1 får det ekstra laget ved oddetall.
  * Med 4–5 lag spilles det i én gruppe.
- * Lag utenfra står i gruppen admin har valgt.
+ * Med 6–7 lag kan admin velge én gruppe (enGruppe), så alle møter alle.
+ * Lag utenfra står i gruppen admin har valgt (ved én gruppe: gruppe 1).
  * → Map(lag → gruppe)  (nøkkel = lagets kode)
  */
-export function fordelGrupper(lag, plass) {
+export function fordelGrupper(lag, plass, { enGruppe = false } = {}) {
   const n = lag.length;
   // Få lag: alle i én gruppe (alle mot alle) gir flere kamper og en riktigere tabell
-  if (n <= MAKS_LAG_EN_GRUPPE) return new Map(lag.map(l => [l.kode, 1]));
+  if (n <= MAKS_LAG_EN_GRUPPE || (enGruppe && kanSpilleIEnGruppe(n))) return new Map(lag.map(l => [l.kode, 1]));
   const kap = { 1: Math.ceil(n / 2), 2: Math.floor(n / 2) };
   const ut = new Map();
   for (const l of lag) {
@@ -119,6 +120,19 @@ export function fordelGrupper(lag, plass) {
     kap[g]--;
   }
   return ut;
+}
+
+/** Kan admin velge én gruppe (alle mot alle) for så mange lag? */
+export function kanSpilleIEnGruppe(antallLag) {
+  return antallLag === 6 || antallLag === 7;
+}
+
+/** Kamper per lag og totalt i gruppespillet, med én eller to grupper. → { perLag: [min, maks], totalt } */
+export function gruppeKamper(antallLag, enGruppe) {
+  const alle = (n) => (n * (n - 1)) / 2;
+  if (enGruppe || antallLag <= MAKS_LAG_EN_GRUPPE) return { perLag: [antallLag - 1, antallLag - 1], totalt: alle(antallLag) };
+  const a = Math.ceil(antallLag / 2), b = Math.floor(antallLag / 2);
+  return { perLag: [b - 1, a - 1], totalt: alle(a) + alle(b) };
 }
 
 /** Spillere som står et annet sted enn i det opprinnelige forslaget. */

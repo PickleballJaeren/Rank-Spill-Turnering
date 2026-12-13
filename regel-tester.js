@@ -3,18 +3,18 @@
 // Kjøres fra tester.html i nettleseren (eller med Node).
 // ════════════════════════════════════════════════════════
 
-import { validerResultat, TIL_11, TIL_15, sumFormat, autoPoeng, foreslaMotpoeng, skalAutoGodkjennes } from './regel-kampformat.js';
+import { validerResultat, TIL_11, TIL_15, sumFormat, autoPoeng, foreslaMotpoeng, skalAutoGodkjennes, enigeResultat } from './regel-kampformat.js';
 import { lagProgram, kamperPerSpiller, lagGruppeProgram, fordelIGrupper, kamperPerSpillerGrupper } from './regel-kvalifisering.js';
 import { kvalTabell, gruppeTabell } from './regel-rangering.js';
 import { modusValg } from './regel-sluttspill.js';
 import { foreslaaNivaa1, delINivaa, sjekkDeling } from './regel-nivaa.js';
-import { lagUtkast, fordelGrupper, byttSpillere, flyttedeSpillere } from './regel-lag.js';
+import { lagUtkast, fordelGrupper, byttSpillere, flyttedeSpillere, gruppeKamper } from './regel-lag.js';
 import { alleMotAlle } from './regel-gruppespill.js';
 import { oppsett, losOpp, sluttrangering, etterfolgere } from './regel-sluttspill.js';
 import { lagRng } from './regel-tilfeldig.js';
 import { velgTall } from './felles-poengvelger.js';
 import { visningerNa, kvalBaner, kvalTabellDelt, sluttKolonner, pall, sisteResultater, lagBaner } from './utregning-storskjerm.js';
-import { kampForLedigeBaner, baneNivaa, nesteUthvilt, kampStatus, venterGodkjenning, rundeStatus, kvalResultat, sluttData, kanRettes, nesteKamper, banerOversikt, gruppeRundeStatus, grupperKlareForNesteRunde, baneTildelinger, minNeste, rundeSpennTekst } from './utregning.js';
+import { kampForLedigeBaner, baneNivaa, nesteUthvilt, kampStatus, venterGodkjenning, rundeStatus, kvalResultat, sluttData, kanRettes, nesteKamper, banerOversikt, gruppeRundeStatus, grupperKlareForNesteRunde, baneTildelinger, minNeste, rundeSpennTekst, klareForGodkjenning, tilBekreftelse, venterPaMeg, planNyttProgram } from './utregning.js';
 
 export function kjorTester(logg = console.log) {
   let ok = 0, feil = 0;
@@ -701,6 +701,74 @@ export function kjorTester(logg = console.log) {
     lik(sisteResultater(d, 2).map(r => r.sted), ['Nivå 1 · Bronsefinale', 'Nivå 1 · Finale']);
     lik(visningerNa(d), ['pall', 'sluttspill']);
     lik(lagBaner(d).length, 3);
+  });
+
+  // ── Én gruppe med 6–7 lag ──
+  test('Én gruppe med 6–7 lag: alle får plass i sluttspillet', () => {
+    for (const n of [6, 7]) {
+      const plasser = { 1: Array.from({ length: n }, (_, i) => `a${i + 1}`), 2: [] };
+      lik(modusValg(n, true), ['semiEn', 'plassEn']);
+      for (const modus of modusValg(n, true)) {
+        const o = oppsett(n, modus);
+        const res = Object.fromEntries(o.kamper.map(k => [k.kode, { p1: 11, p2: 5 }]));
+        const r = sluttrangering(o, plasser, res);
+        const alle = r.flatMap(x => x.lagIds);
+        lik(new Set(alle).size, n, `${n} lag ${modus}`);
+        sann(o.kamper.every(k => [k.a, k.b].every(x => !x.g || x.g === 1)), 'bare gruppe 1');
+      }
+    }
+    const semi = losOpp(oppsett(6, 'semiEn'), { 1: ['a1', 'a2', 'a3', 'a4', 'a5', 'a6'], 2: [] }, {});
+    lik([semi.get('S1').a, semi.get('S1').b, semi.get('S2').a, semi.get('S2').b], ['a1', 'a4', 'a2', 'a3']);
+    lik(modusValg(6), ['semi', 'fast'], 'to grupper som før');
+  });
+  test('Én gruppe: fordeling og antall kamper', () => {
+    const lag = n => Array.from({ length: n }, (_, i) => ({ kode: `L${i + 1}`, spillere: [`x${i}`, `y${i}`] }));
+    lik([...fordelGrupper(lag(6), new Map(), { enGruppe: true }).values()], [1, 1, 1, 1, 1, 1]);
+    lik([...fordelGrupper(lag(8), new Map(), { enGruppe: true }).values()].filter(g => g === 1).length, 4, '8 lag: alltid to grupper');
+    lik(gruppeKamper(6, false), { perLag: [2, 2], totalt: 6 });
+    lik(gruppeKamper(6, true), { perLag: [5, 5], totalt: 15 });
+    lik(gruppeKamper(7, false), { perLag: [2, 3], totalt: 9 });
+  });
+
+  // ── Godkjenning når begge lag er enige ──
+  test('Enige: siste innsending per spiller teller', () => {
+    const l1 = ['a', 'b'], l2 = ['c', 'd'];
+    lik(enigeResultat([{ p1: 11, p2: 7, avId: 'a', tid: 1 }, { p1: 11, p2: 7, avId: 'c', tid: 2 }], l1, l2), { p1: 11, p2: 7 });
+    lik(enigeResultat([{ p1: 11, p2: 7, avId: 'a', tid: 1 }, { p1: 11, p2: 7, avId: 'b', tid: 2 }], l1, l2), null, 'bare ett lag');
+    lik(enigeResultat([{ p1: 11, p2: 7, avId: 'a', tid: 1 }, { p1: 11, p2: 7, avId: 'c', tid: 2 }, { p1: 11, p2: 8, avId: 'a', tid: 3 }], l1, l2), null, 'a har rettet seg selv');
+    lik(enigeResultat([{ p1: 11, p2: 7, avId: 'a', tid: 1 }, { p1: 11, p2: 8, avId: 'd', tid: 2 }, { p1: 11, p2: 7, avId: 'c', tid: 3 }], l1, l2), null, 'd er uenig');
+    lik(enigeResultat([{ p1: 11, p2: 7, avId: 'a', tid: 1 }, { p1: 11, p2: 7, avId: 'x', tid: 2 }], l1, l2), null, 'utenforstående teller ikke');
+  });
+  test('Samtidige innsendinger fanges opp, og motstanderen kan bekrefte', () => {
+    const d = kvalTurnering();
+    const k = d.kamper.find(x => x.id === 'r1g1');
+    const [a] = k.lag1, [c] = k.lag2, b = k.lag1[1];
+    send(d, 'r1g1', { forslag: [{ p1: 11, p2: 7, av: 'A', avId: a, tid: 1 }] });
+    lik(klareForGodkjenning(d), []);
+    lik(tilBekreftelse(d, d.kamper.find(x => x.id === 'r1g1'), c)?.p1, 11, 'motstanderen blir spurt');
+    lik(tilBekreftelse(d, d.kamper.find(x => x.id === 'r1g1'), b), null, 'makkeren blir ikke spurt');
+    lik(venterPaMeg(d, c).map(x => x.kamp.id), ['r1g1']);
+    send(d, 'r1g1', { forslag: [{ p1: 11, p2: 7, avId: a, tid: 1 }, { p1: 11, p2: 7, avId: c, tid: 2 }] });
+    lik(klareForGodkjenning(d).map(x => [x.kamp.id, x.resultat.p1, x.resultat.p2]), [['r1g1', 11, 7]]);
+    lik(tilBekreftelse(d, d.kamper.find(x => x.id === 'r1g1'), c), null, 'har alt sendt inn');
+  });
+
+  // ── Nytt kampoppsett ved frafall ──
+  test('Nytt kampoppsett bygger på runden gruppen faktisk er på', () => {
+    const d = kvalTurnering();
+    const g1 = d.spillere.filter(s => s.kvalGruppe === 1).map(s => s.id);
+    // Admin så runde 2, men gruppen har gått videre til runde 3 i mellomtiden
+    const plan = planNyttProgram(d, g1.slice(1), 3, 1);
+    const slettet = d.kamper.filter(k => plan.slett.includes(k.id));
+    sann(slettet.every(k => k.kvalGruppe === 1 && k.runde > 3), 'bare senere runder i gruppe 1');
+    lik(slettet.map(k => k.runde).sort(), [4, 5]);
+    sann(plan.nye.every(k => k.runde > 3 && k.kvalGruppe === 1), 'nye kamper bare etter runde 3');
+    sann(plan.nye.every(k => ![...k.lag1, ...k.lag2].includes(g1[0])), 'den trukne er ikke med');
+    send(d, 'r4g1', { forslag: [{ p1: 11, p2: 3 }] });
+    let feilet = false;
+    try { planNyttProgram(d, g1.slice(1), 3, 1); } catch { feilet = true; }
+    sann(feilet, 'stopper når en senere runde har resultat');
+    lik(planNyttProgram(d, g1.slice(1), 5, 1), { slett: [], nye: [] }, 'siste runde: ingenting å endre');
   });
 
   logg(`\n${ok} bestått, ${feil} feilet`, feil === 0);

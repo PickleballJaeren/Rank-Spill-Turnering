@@ -111,6 +111,28 @@ export function flyttGruppeRunde(tid, gruppe, fra, grupper) {
   });
 }
 
+/**
+ * Skriver bare hvis turneringen fortsatt står slik vi tror – i én transaksjon.
+ * Hindrer at to admin-telefoner gjør det samme to ganger, og at et nytt
+ * kampoppsett bygger på en runde som allerede er passert.
+ *   lagOps(turneringsdata) → [operasjoner] som skal skrives, eller null for å la være.
+ *   Kaster lagOps en feil, avbrytes alt og feilen sendes videre.
+ *   Operasjonene har samme form som i skrivIBolker (b => b.set(…)), maks ca. 450.
+ * Krever nett (transaksjoner kan ikke ligge i kø).
+ * → true hvis det ble skrevet, false hvis lagOps ga null
+ */
+export function skrivHvis(tid, lagOps) {
+  const tRef = doc(db, SAMLING.TURNERINGER, tid);
+  return runTransaction(db, async tx => {
+    const snap = await tx.get(tRef);
+    if (!snap.exists()) throw new Error('Fant ikke turneringen.');
+    const ops = lagOps(snap.data());
+    if (!ops) return false;
+    for (const op of ops) op(tx);
+    return true;
+  });
+}
+
 /** Samme oppdatering som én operasjon i en batch (sammen med kamper/lag). */
 export function turneringOp(id, data) {
   return b => b.update(doc(db, SAMLING.TURNERINGER, id), data);

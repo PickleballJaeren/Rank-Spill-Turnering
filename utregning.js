@@ -8,7 +8,8 @@ import { kortNavn } from './felles-hjelpere.js';
 import { kvalTabell, gruppeTabell } from './regel-rangering.js';
 import { oppsett, losOpp, sluttrangering, etterfolgere } from './regel-sluttspill.js';
 import { antallKamper } from './regel-gruppespill.js';
-import { kamperPerSpiller, kamperPerSpillerGrupper } from './regel-kvalifisering.js';
+import { enigeResultat, sideFor } from './regel-kampformat.js';
+import { kamperPerSpiller, kamperPerSpillerGrupper, lagProgram, lagGruppeProgram, runderFraKamper } from './regel-kvalifisering.js';
 
 export const FASER = [
   { id: 'kvalifisering', navn: 'Kvalifisering', kort: 'Kval.' },
@@ -228,6 +229,32 @@ export function gruppeRundeStatus(d) {
   });
 }
 
+/**
+ * Kampene som skal slettes og lages når kampoppsettet settes opp på nytt
+ * fra runden etter «aktiv». Ren utregning (testes i regel-tester.js).
+ * → { slett: [kampId], nye: [kampdata] }
+ */
+export function planNyttProgram(d, aktiveIds, aktiv, gruppe = null) {
+  const t = d.turnering;
+  const runder = t.innstillinger.runder;
+  const iGruppen = k => gruppe === null || (k.kvalGruppe ?? k.bane) === gruppe;
+  const kval = kvalKamper(d).filter(iGruppen);
+  const senere = kval.filter(k => k.runde > aktiv);
+  if (senere.some(k => kampStatus(k) !== 'planlagt')) {
+    throw new Error('En senere runde har allerede resultat. Rett eller fjern det før kampoppsettet endres.');
+  }
+  const slett = senere.map(k => k.id);
+  if (aktiv >= runder) return { slett, nye: [] };
+  const historikk = runderFraKamper(kval.filter(k => k.runde <= aktiv), kvalSpillere(d).map(s => s.id));
+  if (gruppe !== null) {
+    const grupper = Array.from({ length: t.innstillinger.kvalGrupper }, (_, i) => (i + 1 === gruppe ? aktiveIds : []));
+    const nye = lagGruppeProgram({ grupper, fraRunde: aktiv + 1, tilRunde: runder, historikk });
+    return { slett, nye: nye.flatMap(r => r.kamper.map(k => ({ fase: 'kval', runde: r.runde, bane: k.bane, kvalGruppe: k.gruppe, lag1: k.lag1, lag2: k.lag2 }))) };
+  }
+  const nye = lagProgram({ spillere: aktiveIds, baner: t.innstillinger.baner, fraRunde: aktiv + 1, tilRunde: runder, historikk });
+  return { slett, nye: nye.flatMap(r => r.kamper.map(k => ({ fase: 'kval', runde: r.runde, bane: k.bane, lag1: k.lag1, lag2: k.lag2 }))) };
+}
+
 /** Grupper som skal starte neste runde av seg selv nå. → [{ gruppe, fra }] */
 export function grupperKlareForNesteRunde(d) {
   const t = d.turnering;
@@ -302,6 +329,45 @@ export function sluttData(d, nivaa) {
 
 export function venterGodkjenning(d) {
   return (d.kamper ?? []).filter(k => kampStatus(k) === 'venter');
+}
+
+/**
+ * Kamper der begge lag har sendt inn det samme, men som ikke er godkjent ennå
+ * (f.eks. fordi begge sendte samtidig). → [{ kamp, resultat }]
+ */
+export function klareForGodkjenning(d) {
+  const lm = lagMap(d);
+  const ut = [];
+  for (const k of d.kamper ?? []) {
+    if (kampStatus(k) !== 'venter') continue;
+    const [l1, l2] = kampSpillere(d, k, lm);
+    if (!l1.length || !l2.length) continue;
+    const resultat = enigeResultat(k.forslag, l1, l2);
+    if (resultat) ut.push({ kamp: k, resultat });
+  }
+  return ut;
+}
+
+/**
+ * Resultatet som venter på at denne spilleren bekrefter det:
+ * noen andre (motstanderen, eller en ukjent) har sendt inn, men ikke spilleren selv
+ * eller makkeren. → { p1, p2, av, avId } | null
+ */
+export function tilBekreftelse(d, k, meg, lm = lagMap(d)) {
+  if (!meg || kampStatus(k) !== 'venter') return null;
+  const [l1, l2] = kampSpillere(d, k, lm);
+  const min = sideFor(meg, l1, l2);
+  if (!min) return null;
+  const forslag = [...(k.forslag ?? [])].sort((a, b) => (a.tid ?? 0) - (b.tid ?? 0));
+  if (forslag.some(f => sideFor(f.avId, l1, l2) === min)) return null;  // mitt lag har alt sendt inn
+  return forslag[forslag.length - 1] ?? null;
+}
+
+/** Kamper der denne spilleren bør bekrefte motstanderens resultat. → [{ kamp, forslag }] */
+export function venterPaMeg(d, meg) {
+  if (!meg) return [];
+  const lm = lagMap(d);
+  return (d.kamper ?? []).map(k => ({ kamp: k, forslag: tilBekreftelse(d, k, meg, lm) })).filter(x => x.forslag);
 }
 
 /** Lagene i en kamp som lister av spiller-ids: [[a,b],[c,d]] */

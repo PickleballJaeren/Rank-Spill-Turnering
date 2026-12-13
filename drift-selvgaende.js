@@ -5,6 +5,8 @@
 //   resultat, starter gruppens neste runde (innstillinger.autoRunde).
 //   Gruppespill/sluttspill: ledige baner får neste kamp i køen
 //   (innstillinger.autoBaner).
+//   Alle faser: har begge lag sendt inn det samme resultatet, men ingen har
+//   godkjent det (f.eks. fordi begge sendte samtidig), godkjennes det.
 //
 // Kjøres på telefonen som nettopp sendte inn et resultat, på admin-telefoner
 // og på storskjermen (som alltid står på).
@@ -16,8 +18,8 @@
 
 import { tilstand, abonner } from './tilstand.js';
 import { erAdmin } from './felles-admin.js';
-import { grupperKlareForNesteRunde, baneTildelinger, nesteUthvilt, pauseKrav } from './utregning.js';
-import { startNesteRunde, settPaLedigBane } from './drift-turnering.js';
+import { grupperKlareForNesteRunde, baneTildelinger, nesteUthvilt, pauseKrav, klareForGodkjenning } from './utregning.js';
+import { startNesteRunde, settPaLedigBane, autoGodkjenn } from './drift-turnering.js';
 
 const VENT = 700;           // ms etter siste endring før vi sjekker
 const INNSENDER = 30000;    // så lenge etter en innsending telefonen hjelper til
@@ -72,6 +74,10 @@ async function kjor() {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
   kjorer = true;
   try {
+    for (const x of klareForGodkjenning(d)) {
+      if (!nyttForsok(`godkjenn:${x.kamp.id}:${x.kamp.versjon ?? 0}`)) continue;
+      await autoGodkjenn(d, x.kamp, x.resultat).catch(e => console.warn('[selvgående] godkjenning', e));
+    }
     for (const g of grupperKlareForNesteRunde(d)) {
       if (!nyttForsok(`runde:${d.turnering.id}:${g.gruppe}:${g.fra}`)) continue;
       await startNesteRunde(d, g.gruppe, g.fra).catch(e => console.warn('[selvgående] runde', e));

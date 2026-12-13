@@ -69,7 +69,7 @@ export async function sendForslag(tid, kid, forslag, godkjenning = null) {
  * avvises skrivingen (feilkode «permission-denied» fra reglene).
  * → { iKo } se utenAVente
  */
-export function godkjenn(tid, kid, { p1, p2 }, ekstra = {}, versjon = 0) {
+export function godkjenn(tid, kid, { p1, p2 }, ekstra = {}, versjon = 0, { stille = false } = {}) {
   return utenAVente(updateDoc(kampRef(tid, kid), {
     resultat: { p1, p2 },
     status: 'godkjent',
@@ -77,7 +77,7 @@ export function godkjenn(tid, kid, { p1, p2 }, ekstra = {}, versjon = 0) {
     igang: false,
     versjon: versjon + 1,
     ...ekstra,
-  }));
+  }), 1500, { stille });
 }
 
 /** Spilles kampen på en bane nå? (satt på, ikke sendt inn, ikke godkjent) */
@@ -130,15 +130,24 @@ export function nyKampRef(tid) {
   return doc(ref(tid));
 }
 
+/** Operasjon: ny kamp (for batch eller transaksjon). */
+export function nyKampOp(tid, data) {
+  const r = nyKampRef(tid);
+  return b => b.set(r, { status: 'planlagt', resultat: null, forslag: [], ...data });
+}
+
+/** Operasjon: slett en kamp (for batch eller transaksjon). */
+export function slettKampOp(tid, kid) {
+  return b => b.delete(kampRef(tid, kid));
+}
+
 /** Sletter kamper og legger inn nye i én operasjon (nytt kampoppsett). */
 export async function erstattKamper(tid, slettIds, nyeKamper, ekstra = []) {
-  const ops = [];
-  for (const id of slettIds) ops.push(b => b.delete(kampRef(tid, id)));
-  for (const k of nyeKamper) {
-    const r = nyKampRef(tid);
-    ops.push(b => b.set(r, { status: 'planlagt', resultat: null, forslag: [], ...k }));
-  }
-  ops.push(...ekstra);
+  const ops = [
+    ...slettIds.map(id => slettKampOp(tid, id)),
+    ...nyeKamper.map(k => nyKampOp(tid, k)),
+    ...ekstra,
+  ];
   await skrivIBolker(ops);
 }
 

@@ -9,10 +9,10 @@ import { naviger, registrerSkjerm } from './felles-navigasjon.js';
 import { toast, visFeil, bekreft } from './felles-meldinger.js';
 import { erAdmin } from './felles-admin.js';
 import { topp, standardHandlinger, tom, boks, adminKnapp } from './felles-visning.js';
-import { byttSpillere, flyttedeSpillere, sigma } from './regel-lag.js';
+import { byttSpillere, flyttedeSpillere, sigma, kanSpilleIEnGruppe, gruppeKamper } from './regel-lag.js';
 import { sjekkDeling } from './regel-nivaa.js';
 import { oppdaterTurnering } from './data-turneringer.js';
-import { lagForslag, lagForslagForNivaa, grupperForUtkast, plassMap, bekreftLag } from './drift-turnering.js';
+import { lagForslag, lagForslagForNivaa, grupperForUtkast, plassMap, bekreftLag, enGruppeValgt } from './drift-turnering.js';
 import { navn as kortNavn, spillerMap } from './utregning.js';
 
 const el = () => document.getElementById('skjerm-nivaa');
@@ -38,6 +38,27 @@ function lagRad(d, l, { gruppe, plass, sm, flyttet, kanBytte, meg }) {
       <span class="sigma">${l.utenfra ? 'Utenfra' : `Σ${s}`}</span>
       <span class="gr-merke g${gruppe}">G${gruppe}</span>
     </div>`;
+}
+
+/** Valget mellom to grupper og én gruppe (alle mot alle) for 6–7 lag. */
+function gruppeValg(d, n, antallLag, admin) {
+  if (!kanSpilleIEnGruppe(antallLag)) return '';
+  const en = enGruppeValgt(d, n, antallLag);
+  const tekst = e => {
+    const x = gruppeKamper(antallLag, e);
+    const per = x.perLag[0] === x.perLag[1] ? x.perLag[0] : `${x.perLag[0]}–${x.perLag[1]}`;
+    return `${per} kamper per lag · ${x.totalt} totalt`;
+  };
+  if (!admin) return `<div class="hjelp">Gruppespill: ${en ? 'én gruppe, alle mot alle' : 'to grupper'} · ${tekst(en)}</div>`;
+  return `
+    <div class="config-etikett" style="margin-top:6px">Gruppespill</div>
+    <div class="velger-rad">
+      <button type="button" class="vk ${!en ? 'aktiv' : ''}" data-h="enGruppe" data-n="${n}" data-v="0">To grupper<span class="valg-under" style="display:block">${tekst(false)}</span></button>
+      <button type="button" class="vk ${en ? 'aktiv' : ''}" data-h="enGruppe" data-n="${n}" data-v="1">Én gruppe, alle mot alle<span class="valg-under" style="display:block">${tekst(true)}</span></button>
+    </div>
+    <div class="hjelp">${en
+      ? 'Flere kamper og en sikrere tabell, men gruppespillet tar lengre tid. Sluttspillet blir semifinaler 1–4 og 2–3, eller rene plasseringskamper.'
+      : 'Grupper på 3 gir bare 2 kamper per lag, og står alle likt på seire, avgjør poengforskjellen.'}</div>`;
 }
 
 function nivaaKort(d, n, utkast, grupper, { admin, flyttet, plass, sm, meg, forslag = utkast }) {
@@ -69,6 +90,7 @@ function nivaaKort(d, n, utkast, grupper, { admin, flyttet, plass, sm, meg, fors
         <button type="button" class="vk ${metode === 'seedet' ? 'aktiv' : ''}" data-h="metode" data-n="${n}" data-m="seedet">${seedTekst}</button>
         <button type="button" class="vk ${metode === 'tilfeldig' ? 'aktiv' : ''}" data-h="metode" data-n="${n}" data-m="tilfeldig">Tilfeldig</button>
       </div>` : ''}
+      ${gruppeValg(d, n, lag.length, admin)}
       ${innhold}
     </div></div>`;
 }
@@ -203,6 +225,10 @@ const handlinger = {
     const metoder = { ...(t.metoder ?? { 1: 'seedet', 2: 'seedet' }), [n]: m };
     valgt = null;
     lagre({ metoder, ...nyttForslag([n], metoder) });
+  },
+  enGruppe: e => {
+    valgt = null;
+    lagre({ [`enGruppe.${e.dataset.n}`]: e.dataset.v === '1' });
   },
   trekkPaNytt: () => {
     const t = tilstand().turnering;

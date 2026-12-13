@@ -9,7 +9,8 @@
 import {
   db, collection, doc, getDocs, onSnapshot, medId, SAMLING, skrivIBolker,
 } from './data-firebase.js';
-import { nyKampRef } from './data-kamper.js';
+import { nyKampOp } from './data-kamper.js';
+import { skrivHvis } from './data-turneringer.js';
 
 const ref = tid => collection(db, SAMLING.TURNERINGER, tid, SAMLING.LAG);
 
@@ -22,10 +23,13 @@ export async function hentLag(tid) {
 }
 
 /**
- * Lagrer lagene og oppretter gruppespillkampene i én operasjon.
+ * Lagrer lagene og oppretter gruppespillkampene i én transaksjon.
+ * Skrives bare hvis turneringen fortsatt er i nivåinndelingen, så to
+ * admin-telefoner ikke kan bekrefte lagene to ganger.
  *   lag:     [{ nivaa, pulje, kode, spillere, gruppe, utenfra }]
  *   kamper:  funksjon (Map kode→lagId per nivå) → [kampdata]
  *   ekstra:  flere operasjoner (f.eks. oppdatere turneringen)
+ * → true hvis lagret, false hvis lagene allerede var bekreftet
  */
 export async function lagreLagOgKamper(tid, lag, lagKamper, ekstra = []) {
   const ops = [];
@@ -35,10 +39,7 @@ export async function lagreLagOgKamper(tid, lag, lagKamper, ekstra = []) {
     idPerNivaa[l.nivaa].set(l.kode, r.id);
     ops.push(b => b.set(r, l));
   }
-  for (const k of lagKamper(idPerNivaa)) {
-    const r = nyKampRef(tid);
-    ops.push(b => b.set(r, { status: 'planlagt', resultat: null, forslag: [], ...k }));
-  }
+  for (const k of lagKamper(idPerNivaa)) ops.push(nyKampOp(tid, k));
   ops.push(...ekstra);
-  await skrivIBolker(ops);
+  return skrivHvis(tid, t => (t.fase === 'nivaa' ? ops : null));
 }

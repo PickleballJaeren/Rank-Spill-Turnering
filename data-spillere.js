@@ -24,6 +24,11 @@ export function nySpillerRef(tid) {
   return doc(ref(tid));
 }
 
+/** Operasjon: endre status på en spiller (for batch eller transaksjon). */
+export function statusOp(tid, sid, status) {
+  return b => b.update(doc(db, SAMLING.TURNERINGER, tid, SAMLING.SPILLERE, sid), { status });
+}
+
 export function settStatus(tid, sid, status) {
   return updateDoc(doc(db, SAMLING.TURNERINGER, tid, SAMLING.SPILLERE, sid), { status });
 }

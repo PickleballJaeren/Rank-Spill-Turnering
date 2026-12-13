@@ -75,6 +75,34 @@ export function skalAutoGodkjennes(tidligere, nytt, lag1, lag2) {
   return (tidligere ?? []).some(f => f.p1 === nytt.p1 && f.p2 === nytt.p2 && side(f.avId) === 3 - s);
 }
 
+/** Hvilken side en spiller er på: 1, 2 eller 0 (ikke med / ukjent). */
+export function sideFor(id, lag1, lag2) {
+  if (!id) return 0;
+  if (lag1.includes(id)) return 1;
+  if (lag2.includes(id)) return 2;
+  return 0;
+}
+
+/**
+ * Resultatet begge lag er enige om, eller null.
+ * Bare den siste innsendingen fra hver spiller i kampen teller, så en spiller
+ * som har rettet seg selv, ikke godkjenner et gammelt resultat.
+ * Enige = minst én spiller fra hvert lag har sendt inn, og alle de siste
+ * innsendingene fra spillerne i kampen er like.
+ *   forslag: [{ p1, p2, avId, tid }]
+ * → { p1, p2 } | null
+ */
+export function enigeResultat(forslag, lag1, lag2) {
+  const siste = new Map();
+  const sortert = [...(forslag ?? [])].sort((a, b) => (a.tid ?? 0) - (b.tid ?? 0));
+  for (const f of sortert) if (sideFor(f.avId, lag1, lag2)) siste.set(f.avId, f);
+  const liste = [...siste.values()];
+  if (!liste.some(f => sideFor(f.avId, lag1, lag2) === 1) || !liste.some(f => sideFor(f.avId, lag1, lag2) === 2)) return null;
+  const [forste] = liste;
+  if (!liste.every(f => f.p1 === forste.p1 && f.p2 === forste.p2)) return null;
+  return { p1: forste.p1, p2: forste.p2 };
+}
+
 /** Sjekker om et format er gyldig satt opp. */
 export function erGyldigFormat(f) {
   if (!f) return false;

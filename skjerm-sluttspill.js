@@ -11,7 +11,7 @@ import { topp, adminKnapp, kampKort, nivaaFaner, standardHandlinger, tom, boks }
 import { formatHjelp } from './regel-kampformat.js';
 import { RUNDER, kildeTekst, modusTekst, modusValg } from './regel-sluttspill.js';
 import { sluttData, lagMap, spillerMap, lagTekst, kampStatus } from './utregning.js';
-import { byttSluttspillModus } from './drift-turnering.js';
+import { byttSluttspillModus, enGruppeSpilt } from './drift-turnering.js';
 
 const el = () => document.getElementById('skjerm-sluttspill');
 let koblet = false;
@@ -77,7 +77,7 @@ function tegn(params = {}) {
     ? `<div class="etikett">Sluttresultat</div><div class="kort"><div class="kort-innhold">${rangeringHtml(s.rangering.flatMap(r => r.lagIds.map(id => ({ plass: r.plass, tekst: `<span class="kode">${esc(kodeNavn(id))}</span> ${esc(lagTekst(d, id, lm, sm))}` }))))}</div></div>`
     : '';
 
-  const kanBytte = erAdmin() && modusValg(s.grupper.antallLag).length > 1 && [...s.perKode.values()].every(k => kampStatus(k) === 'planlagt');
+  const kanBytte = erAdmin() && modusValg(s.grupper.antallLag, enGruppeSpilt(s.grupper)).length > 1 && [...s.perKode.values()].every(k => kampStatus(k) === 'planlagt');
 
   rot.innerHTML = `${hode}
     <div class="scroll-omrade">
@@ -99,7 +99,7 @@ const handlinger = {
     const s = sluttData(d, nivaa);
     const modus = await velg({
       tittel: 'Sluttspillformat',
-      valg: modusValg(s.grupper.antallLag).map(m => ({ tekst: modusTekst(m, s.grupper.antallLag), under: m === s.modus ? 'Brukes nå' : '', verdi: m })),
+      valg: modusValg(s.grupper.antallLag, enGruppeSpilt(s.grupper)).map(m => ({ tekst: modusTekst(m, s.grupper.antallLag), under: m === s.modus ? 'Brukes nå' : '', verdi: m })),
     });
     if (!modus || modus === s.modus) return;
     try { await byttSluttspillModus(d, nivaa, modus); toast('Formatet er byttet'); }

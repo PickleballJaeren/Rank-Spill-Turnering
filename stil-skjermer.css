@@ -154,3 +154,7 @@ body.uten-meny .scroll-omrade { padding-bottom: calc(32px + var(--safe-bottom));
 .runde-rad .knapp-liten-omriss { padding: 8px 10px; }
 .runde-status.ok { color: var(--green2); }
 .runde-status.mangler { color: var(--yellow); }
+
+/* ── Bekreft motstanderens resultat ── */
+.bekreft-kort { background: rgba(234,179,8,.07); border: 1px solid rgba(234,179,8,.35); border-radius: 14px; padding: 12px 14px; margin-bottom: 14px; display: flex; flex-direction: column; gap: 6px; }
+.bekreft-tittel { font-size: 13px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--yellow); font-weight: 700; }

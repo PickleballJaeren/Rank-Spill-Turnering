@@ -3,6 +3,8 @@
 //
 // 4–5 lag spiller gruppespillet i én gruppe (bare gruppe 1).
 // 6–10 lag spiller i to grupper (gruppe 1 har det ekstra laget ved oddetall).
+// 6–7 lag kan også spille i én gruppe, alle mot alle (admin velger det
+// ved nivåinndelingen). Da brukes formatene semiEn og plassEn.
 //
 // Hver kamp beskrives med hvor lagene kommer fra:
 //   { g: 1, p: 2 }   nr. 2 i gruppe 1
@@ -23,8 +25,12 @@ const kamp = (kode, navn, runde, a, b, vinnerPlass = null, taperPlass = null) =>
  *   fast:  semifinaler med krysskamper først (6 lag) / rene plasseringskamper (4 lag)
  *   1mot1: plasseringskamper på tvers av gruppene
  *   kryss: kvartfinaler
+ *   semiEn:  én gruppe med 6–7 lag: semifinaler 1–4 og 2–3, kamp om 5. plass 5–6
+ *   plassEn: én gruppe med 6–7 lag: finale 1–2, bronse 3–4, kamp om 5. plass 5–6
+ *   enGruppe: true når gruppespillet er spilt i én gruppe
  */
-export function modusValg(antallLag) {
+export function modusValg(antallLag, enGruppe = false) {
+  if (enGruppe && (antallLag === 6 || antallLag === 7)) return ['semiEn', 'plassEn'];
   if (antallLag === 4) return ['semi', 'fast'];
   if (antallLag === 5) return ['semi'];
   if (antallLag === 6) return ['semi', 'fast'];
@@ -39,6 +45,8 @@ export function modusTekst(modus, antallLag) {
   if (modus === 'fast') return antallLag === 4 ? 'Finale 1–2 · bronse 3–4' : 'Krysskamper, så semifinaler';
   if (modus === '1mot1') return '1 mot 1';
   if (modus === 'kryss') return antallLag === 7 ? 'Kryss 1–4 · 2–3 · 3–2' : 'Kvartfinaler 1–4 · 2–3';
+  if (modus === 'semiEn') return 'Semifinaler 1–4 · 2–3';
+  if (modus === 'plassEn') return 'Finale 1–2 · bronse 3–4';
   return '';
 }
 
@@ -68,6 +76,24 @@ export function oppsett(antallLag, modus) {
         kamp('F', 'Finale', 'finale', V('S1'), V('S2'), 1, 2),
         kamp('B', 'Bronsefinale', 'finale', T('S1'), T('S2'), 3, 4),
       ], direkte: [], faste: antallLag === 5 ? [{ kilde: G(1, 5), plass: 5 }] : [],
+    };
+  }
+  // ── Én gruppe med 6–7 lag (alle mot alle) ──
+  if ((antallLag === 6 || antallLag === 7) && (modus === 'semiEn' || modus === 'plassEn')) {
+    const topp = modus === 'semiEn'
+      ? [
+        kamp('S1', 'Semifinale 1', 'semi', G(1, 1), G(1, 4)),
+        kamp('S2', 'Semifinale 2', 'semi', G(1, 2), G(1, 3)),
+        kamp('F', 'Finale', 'finale', V('S1'), V('S2'), 1, 2),
+        kamp('B', 'Bronsefinale', 'finale', T('S1'), T('S2'), 3, 4),
+      ]
+      : [
+        kamp('F', 'Finale', 'finale', G(1, 1), G(1, 2), 1, 2),
+        kamp('B', 'Bronsefinale', 'finale', G(1, 3), G(1, 4), 3, 4),
+      ];
+    return {
+      kamper: [...topp, kamp('P5', 'Kamp om 5. plass', 'plass', G(1, 5), G(1, 6), 5, 6)],
+      direkte: [], faste: antallLag === 7 ? [{ kilde: G(1, 7), plass: 7 }] : [],
     };
   }
   if (antallLag === 4 && modus === 'fast') {

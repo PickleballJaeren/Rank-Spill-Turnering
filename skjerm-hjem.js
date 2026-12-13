@@ -10,7 +10,7 @@ import { velg, toast } from './felles-meldinger.js';
 
 const toastUtenKode = () => toast('Turneringen har ingen kode. Flytt den til klubben fra klubbsiden (admin).', 'advarsel');
 import { kampKort, standardHandlinger, boks } from './felles-visning.js';
-import { FASER, faseNavn, minNeste, kvalSpillere, spillerMap, venterGodkjenning, antallRunder, gruppensRunde, rundeSpennTekst } from './utregning.js';
+import { FASER, faseNavn, minNeste, kvalSpillere, spillerMap, venterGodkjenning, antallRunder, gruppensRunde, rundeSpennTekst, venterPaMeg, kampSpillere, parTekst } from './utregning.js';
 import { kobleHandlinger } from './felles-hjelpere.js';
 import { visDeling } from './felles-deling.js';
 import { lenkeTilTurnering } from './felles-valg.js';
@@ -108,6 +108,13 @@ function tegn() {
 
   const venter = erAdmin() ? venterGodkjenning(d).length : 0;
 
+  // Resultater motstanderen har sendt inn, som denne spilleren kan bekrefte
+  const aaBekrefte = megSpiller ? venterPaMeg(d, meg).map(({ kamp, forslag }) => {
+    const [l1, l2] = kampSpillere(d, kamp);
+    const motstander = l1.includes(meg) ? l2 : l1;
+    return `<button type="button" class="boks boks-advarsel boks-knapp" data-h="apneKamp" data-id="${kamp.id}">${ikon('hake', 18)}<span><strong>Bekreft resultatet ${forslag.p1}–${forslag.p2}</strong><br>mot ${esc(parTekst(d, motstander, sm))}</span></button>`;
+  }).join('') : '';
+
   rot.innerHTML = `
     <div class="scroll-omrade">
       ${tilKlubb}
@@ -122,6 +129,7 @@ function tegn() {
       </div>
       ${fremdrift}
       ${identitet}
+      ${aaBekrefte}
       ${neste}
       ${venter ? `<button type="button" class="boks boks-advarsel boks-knapp" data-h="admin">${ikon('advarsel', 18)}<span>${venter} resultat${venter > 1 ? 'er' : ''} venter godkjenning</span></button>` : ''}
       <div class="hjem-knapp-grid">

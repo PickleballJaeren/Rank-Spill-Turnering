@@ -367,7 +367,7 @@ const handlinger = {
       modus = await velg({
         tittel: `Sluttspill – nivå ${n}`,
         tekst: `${s.antallLag} lag. Velg format:`,
-        valg: s.valg.map(m => ({ tekst: modusTekst(m, s.antallLag), under: { kryss: 'Kvartfinaler, semifinaler og finaler', semi: 'Semifinaler direkte, så finaler', fast: s.antallLag === 4 ? 'Bare finaler' : 'Krysskamper, så semifinaler', '1mot1': 'Plasseringskamper på tvers av gruppene' }[m], verdi: m })),
+        valg: s.valg.map(m => ({ tekst: modusTekst(m, s.antallLag), under: { kryss: 'Kvartfinaler, semifinaler og finaler', semi: 'Semifinaler direkte, så finaler', fast: s.antallLag === 4 ? 'Bare finaler' : 'Krysskamper, så semifinaler', '1mot1': 'Plasseringskamper på tvers av gruppene', semiEn: `Semifinaler, finaler og kamp om 5. plass${s.antallLag === 7 ? ' · nr. 7 får 7. plass' : ''}`, plassEn: `Bare plasseringskamper: 1–2, 3–4 og 5–6${s.antallLag === 7 ? ' · nr. 7 får 7. plass' : ''}` }[m], verdi: m })),
       });
       if (!modus) return;
     }
